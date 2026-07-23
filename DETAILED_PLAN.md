@@ -11,14 +11,31 @@ any session.**
 > build and `tsc --noEmit` clean). **The product is feature-complete for v1** —
 > what remains is hardening (M10) and docs (M11).
 >
+> **⚠ A review is outstanding.** M6–M9 shipped without the user reviewing them —
+> they asked for autonomous progress and will review later. **Read § Awaiting
+> review before building on any of it**; four decisions in there may yet be
+> reversed, and one of them (`flagged` semantics) changes the CLI's exit code.
+>
 > **Next up: M10 — determinism hardening**, gated by G8 with M11. All three items
-> are Sonnet-sized. Note 10.1 is **partly already true**: `--runs` and
-> `--aggregate` are parsed, validated and threaded through `resolveConfig` into
-> `runner.ts` and `diff.ts`, and `src/profile.test.ts` asserts a `--runs` override
-> reaches `meta.runs`. What 10.1 still owes is an end-to-end check that
-> `--aggregate` changes the numbers, not just the metadata. 10.2 (variance
-> warnings) is genuinely new work and needs a home for the warning on
-> `IProfileResult` — `format.ts` has no field to print it from today.
+> are Sonnet-sized.
+>
+> - **10.1 is partly already true.** `--runs` and `--aggregate` are parsed,
+>   validated and threaded through `resolveConfig` into `runner.ts` and `diff.ts`,
+>   and `src/profile.test.ts` asserts a `--runs` override reaches `meta.runs`. What
+>   it still owes is an end-to-end check that `--aggregate` changes the **numbers**,
+>   not just the metadata.
+> - **10.2 is the real work, and it needs a decision first.** There is nowhere to
+>   put a warning today: `IProfileResult` is `passed` / `report` / `outDir`, and
+>   `format.ts` has no field to print from. Recommended shape, put to the user and
+>   **not yet approved**: add `warnings: string[]` to `IProfileResult` (top-level,
+>   so `report.json` is untouched); trigger on coefficient of variation > 20% on
+>   `renderCount` or `paintTimeMs` across a scenario's runs, naming the scenario;
+>   **advisory only — it must not touch `passed` or the exit code**, because a noisy
+>   machine is not a finding about the compiler. Note the default `runs: 3` makes
+>   the variance estimate itself noisy; 10.3 is the honest place to say so.
+> - **M11 is mechanical** — README, consumer-facing `AGENTS.md`, a `CLAUDE.md`
+>   architecture refresh, and package metadata that still says "placeholder
+>   scaffold".
 >
 > **The tool works end to end.** `profile()` runs config → preflight → build ×2 →
 > serve+run ×2 → diff → coverage → `report.json` **and** `report.html`.
@@ -41,6 +58,28 @@ any session.**
 >   runtime and no import ever points at it.
 > - **`src/test-support/fixture.ts`** now owns `FIXTURE_ROOT` for every suite that
 >   touches the demo app; don't recompute it per file.
+> - **Run the built binary, not just the tests.** `npm run smoke` exists because a
+>   packaging bug made `bin/cli.js` unrunnable for three milestones without a
+>   single test noticing — see § Packaging defect.
+
+---
+
+## Awaiting review
+
+Decisions taken without user verification, newest first. The user asked for
+autonomous progress and will review afterwards; each of these is cheap to reverse
+and none is settled by their being shipped.
+
+| Decision                                                                                                                                                                                                                                                         | Where                            | If reversed                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **`flagged` = meaningful change in _either_ direction**, so a large improvement exits `1`. Derived from `IThresholds`' own wording and `format.ts`'s existing improvement/regression colouring — but "the compiler helped, exit non-zero" surprises people in CI | `report/diff.ts`, § M7 semantics | One condition in `diffScenarios`, plus its threshold tests                                                                        |
+| **D9 — coverage denominator by source scan**                                                                                                                                                                                                                     | `report/coverage.ts`             | Self-contained; nothing else reads how the set was derived                                                                        |
+| **D8 — render counting via a stub DevTools hook**                                                                                                                                                                                                                | `run/metrics.ts`                 | Deep. Cross-checked against the fixture's own counters, which agree exactly, but it is the most React-version-sensitive code here |
+| **`helpers/ports.ts` deleted**, and `components: string[]` added as a **required** field on the exported `IScenarioMeasurement`                                                                                                                                  | `types.ts`, `run/runner.ts`      | Restore from git; the field is additive and unreleased                                                                            |
+
+Suggested reading order, by risk: `run/metrics.ts` → `report/coverage.ts` →
+`report/diff.ts` flagging + the `passed` line in `profile.ts` → `report/html.ts`
+(biggest file, but mostly CSS and markup).
 
 ---
 
@@ -495,16 +534,17 @@ implementation task.
 
 Newest first. One line per session: what shipped, what gate ran, where it stopped.
 
-| Date       | Shipped                                                                                                                                           | Gate        | Stopped at |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
-| 2026-07-23 | M9 — coverage collection + D9 (Opus), `report/svg.ts` and `report/html.ts` (Sonnet); both reports now written; 45 new tests, 258 total            | G7 **PASS** | M10.1      |
-| 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total | G6 **PASS** | M9.3       |
-| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted             | G5 **PASS** | M7.1       |
-| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                            | G4 **PASS** | M6.1       |
-| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)                     | G3 **PASS** | M5.1       |
-| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                      | G2 **PASS** | M4.1       |
-| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS** | M2.1       |
-| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —           | M1.1       |
+| Date       | Shipped                                                                                                                                           | Gate           | Stopped at |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------- |
+| 2026-07-23 | Packaging fix — `rollup.bin.js` bundled peer deps, so `bin/cli.js` had never run; `npm run smoke` added to `husky:pre-push`                       | build **PASS** | M10.1      |
+| 2026-07-23 | M9 — coverage collection + D9 (Opus), `report/svg.ts` and `report/html.ts` (Sonnet); both reports now written; 45 new tests, 258 total            | G7 **PASS**    | M10.1      |
+| 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total | G6 **PASS**    | M9.3       |
+| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted             | G5 **PASS**    | M7.1       |
+| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                            | G4 **PASS**    | M6.1       |
+| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)                     | G3 **PASS**    | M5.1       |
+| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                      | G2 **PASS**    | M4.1       |
+| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS**    | M2.1       |
+| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —              | M1.1       |
 
 ### Packaging defect found by running the built CLI (post-G7)
 
