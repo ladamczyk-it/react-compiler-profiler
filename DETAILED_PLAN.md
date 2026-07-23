@@ -7,29 +7,26 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M5 are done; gates G1–G4 are green** (`qoq --check` clean, 133/133 tests,
+> **M0–M6 are done; gates G1–G5 are green** (`qoq --check` clean, 156/156 tests,
 > build and `tsc --noEmit` clean).
 >
-> **Open question for the user — `src/helpers/ports.ts` is now dead weight.** M5.2
-> binds `:0` directly because pre-allocating a port and then binding it is a race,
-> so `getFreePort` has no production caller and only its own test keeps knip quiet.
-> Deleting it and its test is the tidy outcome; it was left in place because it is
-> already-gated M3 work and removing it is the user's call.
+> **The render-count question is settled — see D8.** A stub React DevTools hook is
+> injected before navigation and counts fibers flagged `PerformedWork`. It needs
+> nothing from the app under test, and `capturePage` also returns a per-component
+> split (`byComponent`) that **M9.3 coverage will want** — but
+> `IScenarioMeasurement` has nowhere to put it yet, so `runner.ts` discards it.
+> Adding that field is 9.3's first move, not a new mechanism.
 >
-> **Next up: M6 — Playwright runner & metrics**, gated by G5. The riskiest
-> milestone: 6.2's render-count mechanism is Opus-owned and still unresolved, and it
-> must be recorded as **D8** once chosen. `playwright` is not installed yet — it is
-> a peer dep of the target project, and `REQUIRED_PEER_DEPS` already names it.
+> **Next up: M7 — stats, diff & JSON report**, gated by G6 together with M8.
+> Nothing in M7 touches a browser; it is pure data over `IBuildMeasurement`, so it
+> is the cheapest milestone to test so far. Two things it must handle:
 >
-> A useful head start: `fixtures/demo-app` already exposes
-> `globalThis.__RENDER_COUNT__` (total) and `globalThis.__RENDER_LOG__` (per
-> component name), incremented in component bodies, with no `StrictMode` to
-> double-count. That is a fixture-side crutch, though — 6.2 still has to decide what
-> works for a **real** app that has no such counter.
->
-> **Read D7 and the M4 detail section before touching the plugin** — the mechanism
-> the plan originally specified for 4.1 does not exist in `@vitejs/plugin-react` v6
-> and was replaced.
+> - **A scenario's `runs` array can be short or empty** when the scenario failed
+>   partway through (`IScenarioMeasurement.error` is set). `stats.ts` and `diff.ts`
+>   must not assume `runs.length === config.runs`, and a flagged/failed scenario
+>   must not silently read as "no change".
+> - **`renderCountDeltaPct` is a percentage of the compiler-off baseline**, so a
+>   zero baseline needs a defined answer rather than `Infinity`/`NaN`.
 >
 > Two things to keep in mind:
 >
@@ -37,8 +34,9 @@ any session.**
 >   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or the fixture's entries) or knip
 >   fails the gate — a test-only import counts.
 > - **`profile.ts`** still loads config and runs the peer-dep preflight, then throws
->   "not implemented". `buildBoth` and `serve` exist but are **not wired into it
->   yet** — that is M8.1's job, so they are currently reachable only via their tests.
+>   "not implemented". `buildBoth`, `serve` and now `runBuild` exist but are **not
+>   wired into it yet** — that is M8.1's job, so they are currently reachable only
+>   via their tests.
 
 ---
 
@@ -69,6 +67,7 @@ Settled at planning time — don't relitigate without a reason.
 | D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                     | Safe for parallel runs; resolves plan open question §10                                 |
 | D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                           | Robust to outliers without discarding data silently; resolves §10                       |
 | D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below |
+| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork` | The only mechanism that works on an **unmodified** production React app — see below     |
 
 ---
 
@@ -86,7 +85,6 @@ src/
   helpers/
     validate.ts          hand-rolled config schema validation
     peer-deps.ts         playwright / compiler-chain resolution checks
-    ports.ts             free-port allocation
     stats.ts             mean / median / trimmed aggregation
   build/
     build.ts             programmatic vite build ×2
@@ -116,7 +114,7 @@ fixtures/
 | M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | **done** |
 | M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | **done** |
 | M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | **done** |
-| M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | todo     |
+| M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | **done** |
 | M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | todo     |
 | M8  | Orchestrator wiring              | M    | Opus           | G6   | todo     |
 | M9  | HTML report                      | L    | Sonnet + Opus  | G7   | todo     |
@@ -221,10 +219,10 @@ the expected filenames.
 
 ### M3 — Preflight: peer deps & ports · S · G2
 
-| #   | Item                                                                                                                                                                                                      | Size | Owner | Status |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
-| 3.1 | `src/helpers/peer-deps.ts` — resolve `playwright` and `babel-plugin-react-compiler` **from the target project cwd**. Missing → error naming the package and the exact `npm i -D` command. Never installs. | S    | Haiku | done   |
-| 3.2 | `src/helpers/ports.ts` — allocate a free ephemeral port (bind `:0`, read back, release). Per D5.                                                                                                          | XS   | Haiku | done   |
+| #   | Item                                                                                                                                                                                                      | Size | Owner | Status  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------- |
+| 3.1 | `src/helpers/peer-deps.ts` — resolve `playwright` and `babel-plugin-react-compiler` **from the target project cwd**. Missing → error naming the package and the exact `npm i -D` command. Never installs. | S    | Haiku | done    |
+| 3.2 | ~~`src/helpers/ports.ts` — allocate a free ephemeral port (bind `:0`, read back, release). Per D5.~~ Built, then **deleted in M6**: M5.2 binds `:0` directly, so it never had a production caller.        | XS   | Haiku | dropped |
 
 **Acceptance:** peer-dep check is unit-tested against a temp dir with/without the
 packages; port helper never returns the same port twice in a tight loop.
@@ -297,8 +295,9 @@ the app HTML, the hashed entry bundle resolves, and `close()` frees the port
 - **`serve.ts` binds `:0` directly instead of calling `helpers/ports.ts`.**
   Allocating a port, releasing it, and then binding it is a time-of-check race;
   binding `:0` and reading the port back cannot race. This still satisfies D5
-  ("ephemeral / dynamically allocated"), but it leaves **`helpers/ports.ts` with no
-  production caller** — see the open question below.
+  ("ephemeral / dynamically allocated"), but it left **`helpers/ports.ts` with no
+  production caller**, so M6 deleted the file and its test rather than keep a module
+  alive only to satisfy knip.
 
 ---
 
@@ -309,13 +308,54 @@ plan's main open question.
 
 | #   | Item                                                                                                                                                                                                                               | Size | Owner  | Status |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 6.1 | `src/run/steps.ts` — the 5 actions → literal Playwright calls, one small mapping. Unknown action → validation error (should already be caught in M2).                                                                              | S    | Sonnet | todo   |
-| 6.2 | `src/run/metrics.ts` — page-level capture via CDP: paint timing (FCP/LCP), load timing, total render count. **Decide and document the render-count mechanism here**; record the choice in § Locked decisions as D7.                | L    | Opus   | todo   |
-| 6.3 | `src/run/runner.ts` — for a `baseUrl`: launch browser, per scenario `goto(route)` → steps → `delayAfterMs` → capture → `cooldown.betweenScenariosMs`; repeat `runs` times; return raw per-run metrics (no aggregation — that's M7) | M    | Sonnet | todo   |
+| 6.1 | `src/run/steps.ts` — the 5 actions → literal Playwright calls, one small mapping. Unknown action → validation error (should already be caught in M2).                                                                              | S    | Sonnet | done   |
+| 6.2 | `src/run/metrics.ts` — page-level capture: paint timing, load timing, total render count. Mechanism decided and recorded as **D8** (D7 was already taken by the compiler toggle).                                                  | L    | Opus   | done   |
+| 6.3 | `src/run/runner.ts` — for a `baseUrl`: launch browser, per scenario `goto(route)` → steps → `delayAfterMs` → capture → `cooldown.betweenScenariosMs`; repeat `runs` times; return raw per-run metrics (no aggregation — that's M7) | M    | Sonnet | done   |
 
-**Acceptance:** runner produces stable-shaped metrics for the fixture app across 3
-runs; a failing selector fails that scenario with a clear message without killing
-the whole run.
+**Acceptance — met.** 27 tests across `run/*`. `runBuild` returns stable-shaped
+metrics for the fixture across repeated runs; a broken selector records
+`Scenario "<name>" failed: …`, leaves the other scenario's runs clean, and is not
+retried on later runs. `runBuild` owns its browser and closes it in a `finally`,
+asserted via the launched instance's `isConnected()`.
+
+#### D8 — how renders are counted
+
+`metrics.ts` installs a **stand-in React DevTools global hook** via
+`page.addInitScript`, then counts, in `onCommitFiberRoot`, every fiber in the
+committed tree that carries React's `PerformedWork` flag (`beginWork` sets it on
+each fiber that actually re-ran; `createWorkInProgress` clears it on each fiber it
+clones). Host fibers (`div`, text, fragments) are skipped — they are DOM work, not
+React renders. A subtree React bailed out of still points at the previous tree's
+children, whose flags are two commits stale, so the walk does not descend into it.
+
+Why this one:
+
+- **It needs nothing from the app under test.** No `<Profiler>` wrapper, no source
+  edits, no injected build instrumentation — which matters because the thing being
+  measured is the consumer's own production build. The fixture's
+  `__RENDER_COUNT__` / `__RENDER_LOG__` counters were only ever a bootstrapping
+  crutch; they now serve as an **independent oracle** the tests check the fiber walk
+  against, and they agree exactly.
+- **`addInitScript` runs before `react-dom` initialises.** `react-dom` reads
+  `__REACT_DEVTOOLS_GLOBAL_HOOK__` once, at module init — install it any later and
+  the hook is simply never called. Playwright re-runs init scripts on every
+  navigation, so counters reset per document, which is what a `goto` step should
+  mean. (A hash-only navigation is same-document and correctly does _not_ reset.)
+- **Per-component attribution falls out for free** (`IPageCapture.byComponent`),
+  which is what M9.3 coverage needs. This is _not_ D4's per-component timing — no
+  timing is attributed, only render counts, so the stretch goal M12 stands.
+- **Capture throws when React never injected** rather than reporting
+  `renderCount: 0`. A silent zero on both sides reads as a legitimate "no
+  difference" result, which is the worst possible failure mode for this tool.
+
+Rejected: the `<Profiler>` API (needs a root wrapper in the app, and production
+`react-dom` strips profiling unless the build aliases `react-dom/profiling`);
+React's `performance.measure` marks (development-only); app-side counters (needs
+source edits — the crutch above).
+
+**Follow-on for M9.3:** `capturePage` already returns `byComponent`, but
+`IScenarioMeasurement` has no field to carry it, so `runner.ts` currently discards
+it. 9.3 needs an additive field on that type rather than a new mechanism.
 
 ---
 
@@ -399,13 +439,30 @@ implementation task.
 
 Newest first. One line per session: what shipped, what gate ran, where it stopped.
 
-| Date       | Shipped                                                                                                                       | Gate        | Stopped at |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
-| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                        | G4 **PASS** | M6.1       |
-| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus) | G3 **PASS** | M5.1       |
-| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total  | G2 **PASS** | M4.1       |
-| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below) | G1 **PASS** | M2.1       |
-| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                       | —           | M1.1       |
+| Date       | Shipped                                                                                                                               | Gate        | Stopped at |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted | G5 **PASS** | M7.1       |
+| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                | G4 **PASS** | M6.1       |
+| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)         | G3 **PASS** | M5.1       |
+| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total          | G2 **PASS** | M4.1       |
+| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)         | G1 **PASS** | M2.1       |
+| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                               | —           | M1.1       |
+
+### Notes from G5
+
+- **6.1 arrived ungated.** `steps.ts` / `steps.test.ts` were written in a previous
+  session but never linted: two `require-await` errors, a `_never` naming
+  violation, and an `eslint-disable` for `no-await-in-loop` — a rule this project
+  does not even enable. All fixed. Nothing was wrong with the logic.
+- **The timing knobs are tested differentially.** `cooldown.betweenScenariosMs`
+  and `delayAfterMs` are asserted as _elapsed minus a no-pause baseline_, not as an
+  absolute lower bound: page loads dominate the wall clock, so a bare
+  `elapsed >= pause` assertion would pass even if the pause were dropped entirely.
+- **The short-`runs` case needed a purpose-built server.** A scenario can only fail
+  _after_ succeeding if the app changes underneath it, which a static fixture never
+  does. `runner.test.ts` therefore fronts the static server with one that passes
+  assets through but serves a React-free document from the second load onward —
+  the failure then lands in `capturePage`, so run 1 is recorded and run 2 fails.
 
 ### Defects found and fixed during G4
 
