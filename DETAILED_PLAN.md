@@ -1,0 +1,351 @@
+# DETAILED_PLAN.md — execution tracker
+
+The single source of truth for progress across sessions. **Update it before ending
+any session.**
+
+---
+
+## ▶ Resume here
+
+> **M0 and M1 are done; gate G1 is green** (`qoq --check` clean, 30/30 tests, build
+> and `tsc --noEmit` clean).
+>
+> **Next up: M2.1 — `src/config.ts`.** Reinstall `cosmiconfig` as part of that item
+> (it was removed for now; knip fails the gate on a dependency nothing imports).
+> M2 and M3 share gate G2, so run both before gating.
+>
+> ⚠ **Blocker for the session model: this repo has no commits at all** — branch
+> `master` is unborn and every file is untracked. Nothing can be committed at the
+> end of a session, and QoQ's snapshot safety net degrades to manual file copies.
+> Needs an initial commit before the next session ends. Awaiting the user's call.
+
+---
+
+## How to run a session
+
+1. Read the **Resume here** line above. That is the whole handoff.
+2. Read the milestone's detail section below for acceptance criteria.
+3. Delegate per the **Owner** column (see § Delegation policy). Orchestrate — brief
+   the agent with the interfaces and acceptance criteria, review what comes back.
+4. When every item in a **gate group** is done, run the gate (§ Gate policy).
+5. Update this file: item statuses, the **Resume here** line, the **Session log**.
+   Commit.
+
+**Status legend:** `todo` · `wip` · `done` · `blocked` · `skipped`
+
+---
+
+## Locked decisions
+
+Settled at planning time — don't relitigate without a reason.
+
+| #   | Decision              | Choice                                                 | Why                                                                              |
+| --- | --------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| D1  | Vite plugin packaging | Subpath export `/vite` in this package                 | One repo, one release, no version skew between CLI and plugin                    |
+| D2  | Config validation     | Hand-rolled validator, no `zod`                        | Zero added runtime deps, precise error messages, matches `../structurelint`      |
+| D3  | HTML report charts    | Hand-rolled inline SVG, no `chart.js`/`uPlot`          | Genuinely self-contained report; bar charts don't need a library                 |
+| D4  | v1 metric scope       | Page-level only (paint, load, render count)            | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker |
+| D5  | Port allocation       | Ephemeral / dynamically allocated free ports           | Safe for parallel runs; resolves plan open question §10                          |
+| D6  | Multi-run aggregation | Median by default, `--aggregate=mean\|median\|trimmed` | Robust to outliers without discarding data silently; resolves §10                |
+
+---
+
+## Target source layout
+
+```
+src/
+  cli.ts                 CLI: cac wiring, printing, exit codes          [entry]
+  index.ts               JS API barrel                                  [entry]
+  vite.ts                reactCompilerToggle plugin                     [entry]
+  profile.ts             orchestrator — the core flow, no I/O
+  format.ts              result → console string (pure)
+  types.ts               the whole type surface
+  config.ts              cosmiconfig discovery + defaults
+  helpers/
+    validate.ts          hand-rolled config schema validation
+    peer-deps.ts         playwright / babel-plugin-react-compiler checks
+    ports.ts             free-port allocation
+    stats.ts             mean / median / trimmed aggregation
+  build/
+    build.ts             programmatic vite build ×2
+    serve.ts             static server for a built dir
+  run/
+    steps.ts             5 actions → playwright calls
+    metrics.ts           CDP page-level metric capture
+    runner.ts            scenario loop, cooldowns, N runs
+  report/
+    diff.ts              threshold comparison + flagging
+    json.ts              report.json emit
+    html.ts              report.html emit
+    svg.ts               inline SVG bar charts
+fixtures/
+  demo-app/              tiny React+Vite app for integration tests
+```
+
+---
+
+## Milestone overview
+
+| ID  | Milestone                        | Size | Owner          | Gate | Status   |
+| --- | -------------------------------- | ---- | -------------- | ---- | -------- |
+| M0  | Docs & baseline                  | S    | Opus           | —    | **done** |
+| M1  | Types, format, CLI shell         | M    | Opus + Sonnet  | G1   | **done** |
+| M2  | Config load & validate           | M    | Sonnet         | G2   | todo     |
+| M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | todo     |
+| M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | todo     |
+| M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | todo     |
+| M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | todo     |
+| M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | todo     |
+| M8  | Orchestrator wiring              | M    | Opus           | G6   | todo     |
+| M9  | HTML report                      | L    | Sonnet + Opus  | G7   | todo     |
+| M10 | Determinism hardening            | S    | Sonnet         | G8   | todo     |
+| M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | todo     |
+| M12 | _Stretch:_ per-component metrics | XL   | Opus           | G9   | todo     |
+
+**Sizes:** S ≈ one short session · M ≈ one session · L ≈ one full session or two ·
+XL ≈ multi-session, spike first.
+
+**First shippable release is after M11.** M12 is post-v1.
+
+---
+
+## Delegation policy
+
+The default session model **orchestrates**: it decides interfaces, briefs agents,
+reviews returned code, and runs gates. It writes code itself only where the item is
+explicitly owned by Opus.
+
+| Owner                   | Model    | Gets these items                                                                                                                                       |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Opus** (this session) | `opus`   | Type/interface design, integration wiring, anything with an unresolved mechanism (CDP metrics, coverage attribution), all gate reviews and plan upkeep |
+| **Sonnet**              | `sonnet` | Implementation against an interface that already exists — most feature items                                                                           |
+| **Haiku**               | `haiku`  | Mechanical work: boilerplate, config plumbing, fixtures, docs prose, pure one-function helpers                                                         |
+
+**Briefing contract** — every delegated task must carry: the exact file paths to
+write, the interfaces/types it must conform to (paste them, don't make the agent
+hunt), the acceptance criteria from this file, and "match the idiom of
+`../structurelint`". Agents return code; the orchestrator reviews before gating.
+
+Cost note: no `general-purpose` fan-out for exploration in this repo — it's small
+enough to read directly.
+
+---
+
+## Gate policy
+
+A gate runs after a **logically connected group** of items, not after every file —
+gating a half-wired module wastes tokens on churn.
+
+| Gate | Runs after | What runs                                                                                                |
+| ---- | ---------- | -------------------------------------------------------------------------------------------------------- |
+| G1   | M1         | `testing-gate` on `format.ts`, `cli.ts` → then `qoq gate`                                                |
+| G2   | M2 + M3    | `testing-gate` on `config.ts`, `helpers/*` → then `qoq gate`                                             |
+| G3   | M4         | `qoq gate` on `vite.ts` + build config (plugin behaviour is covered by M5's integration tests)           |
+| G4   | M5         | `testing-gate` on `build/*` → then `qoq gate`                                                            |
+| G5   | M6         | `testing-gate` on `run/*` (integration, against `fixtures/demo-app`) → then `qoq gate`                   |
+| G6   | M7 + M8    | `testing-gate` on `helpers/stats.ts`, `report/diff.ts`, `report/json.ts`, `profile.ts` → then `qoq gate` |
+| G7   | M9         | `testing-gate` on `report/svg.ts`, `report/html.ts` → then `qoq gate`                                    |
+| G8   | M10 + M11  | full `npm run qoq:check && npm test && npm run build`                                                    |
+| G9   | M12        | `testing-gate` → `qoq gate`                                                                              |
+
+**Rule:** a milestone is not `done` until its gate is green. If a gate fails, fix
+before moving on — never carry a red gate into the next milestone.
+
+---
+
+## Milestones in detail
+
+### M0 — Docs & baseline · S · Opus · done
+
+| #   | Item                                                                                         | Size | Owner | Status |
+| --- | -------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
+| 0.1 | `PRODUCT.md` — what the tool does, scope, non-goals                                          | S    | Opus  | done   |
+| 0.2 | `CLAUDE.md` — slim dev context, pointers not prose                                           | S    | Opus  | done   |
+| 0.3 | `DETAILED_PLAN.md` — this file                                                               | S    | Opus  | done   |
+| 0.4 | Delete source `react-compiler-profiler-implementation-plan.md` (and stray empty `prompt.md`) | XS   | Opus  | done   |
+
+---
+
+### M1 — Types, format, CLI shell · M · G1
+
+The contract everything else builds against. Types first, deliberately Opus-owned.
+
+| #   | Item                                                                                                                                                                                                                                                                                                                                 | Size | Owner  | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ------ | ------ |
+| 1.0 | Runtime deps installed: `@ladamczyk/qoq-utils`, `cac`, `cosmiconfig`, `picocolors` (scaffold had none)                                                                                                                                                                                                                               | XS   | Opus   | done   |
+| 1.1 | `src/types.ts` — full surface: `IProfilerConfig`/`IResolvedConfig`, `IScenario`, `TStep` (discriminated union over the 5 actions), `IThresholds`, `ICooldown`, `IMetrics`, `IScenarioMeasurement`, `IBuildMeasurement`, `IScenarioResult`, `IDelta`, `ICoverage`, `IReport`, `IProfileOptions`, `IProfileResult`, `IValidationError` | M    | Opus   | done   |
+| 1.2 | `src/format.ts` — `format(result, json = false)`: colorized summary or JSON. Pure.                                                                                                                                                                                                                                                   | S    | Sonnet | wip    |
+| 1.3 | `src/cli.ts` — `cac('react-compiler-profiler')`, no `--config` (root discovery), `--runs`, `--aggregate`, `--out`, `--json`; try/catch → `EExitCode`. Plus `src/profile.ts` stub throwing "not implemented" so the CLI compiles and its error path is real.                                                                          | S    | Sonnet | wip    |
+| 1.4 | `src/index.ts` — barrel, exports what exists so far                                                                                                                                                                                                                                                                                  | XS   | Sonnet | wip    |
+
+**Acceptance:** `npm run build` produces all three outputs; `npm run dev -- --help`
+prints usage; `format()` has tests for pass / findings / json paths.
+
+---
+
+### M2 — Config load & validate · M · G2
+
+| #   | Item                                                                                                                                                                                                                                                                                               | Size | Owner  | Status |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 2.1 | `src/config.ts` — **reinstall `cosmiconfig` first** (removed in M1: knip fails the gate on a dependency nothing imports yet). Discovery of `profiler.config.{ts,js,mjs,cjs}` at project root, `searchStrategy: 'project'`, returns default export. No `--config` override (mirrors structurelint). | S    | Sonnet | todo   |
+| 2.2 | `src/helpers/validate.ts` — hand-rolled validation of the whole config tree. Path-precise messages (`scenarios[1].steps[0].selector is required for action "click"`). Collect **all** errors, don't bail on the first.                                                                             | M    | Sonnet | todo   |
+| 2.3 | Defaults + merge — `DEFAULT_RUNS`, `DEFAULT_THRESHOLDS`, `DEFAULT_COOLDOWN`, `DEFAULT_OUT_DIR`; CLI flags override config, config overrides defaults                                                                                                                                               | S    | Haiku  | todo   |
+
+**Acceptance:** valid fixture config loads and normalizes; each invalid-config case
+produces a specific message; missing config file gives a usage-level error naming
+the expected filenames.
+
+---
+
+### M3 — Preflight: peer deps & ports · S · G2
+
+| #   | Item                                                                                                                                                                                                      | Size | Owner | Status |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
+| 3.1 | `src/helpers/peer-deps.ts` — resolve `playwright` and `babel-plugin-react-compiler` **from the target project cwd**. Missing → error naming the package and the exact `npm i -D` command. Never installs. | S    | Haiku | todo   |
+| 3.2 | `src/helpers/ports.ts` — allocate a free ephemeral port (bind `:0`, read back, release). Per D5.                                                                                                          | XS   | Haiku | todo   |
+
+**Acceptance:** peer-dep check is unit-tested against a temp dir with/without the
+packages; port helper never returns the same port twice in a tight loop.
+
+---
+
+### M4 — Vite plugin + build wiring · M · G3
+
+| #   | Item                                                                                                                                                                                                                                     | Size | Owner  | Status |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 4.1 | `src/vite.ts` — `reactCompilerToggle({ enabled })`. Adds/omits `babel-plugin-react-compiler` in the React plugin's babel pipeline; `buildStart` check that the plugin is installed when `enabled`, else throw with install instructions. | M    | Sonnet | todo   |
+| 4.2 | `rollup.config.js` third output + `package.json` `exports['./vite']`; knip entry updated in `qoq.config.js`                                                                                                                              | S    | Haiku  | todo   |
+| 4.3 | `fixtures/demo-app/` — minimal React + Vite app with two routes and a component that re-renders more than it needs to (so the compiler has something to fix)                                                                             | M    | Haiku  | todo   |
+
+**Acceptance:** building the fixture with `enabled: true` vs `false` yields
+observably different output bundles; `enabled: true` without the babel plugin
+installed fails the build with the install command.
+
+---
+
+### M5 — Build ×2 & serve · M · G4
+
+| #   | Item                                                                                                                                                                                                     | Size | Owner  | Status |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 5.1 | `src/build/build.ts` — invoke Vite programmatically twice, `REACT_COMPILER_ENABLED` + `outDir` per pass, into `dist/compiler-off` and `dist/compiler-on`. Surface build failures with which pass failed. | M    | Sonnet | todo   |
+| 5.2 | `src/build/serve.ts` — static file server over a built dir on an ephemeral port, SPA fallback to `index.html`, returns `{ baseUrl, close() }`                                                            | M    | Sonnet | todo   |
+
+**Acceptance:** integration test builds `fixtures/demo-app` both ways and serves
+each; `fetch(baseUrl)` returns the app HTML; `close()` frees the port.
+
+---
+
+### M6 — Playwright runner & metrics · L · G5
+
+The riskiest milestone. 6.2 is Opus-owned because the render-count mechanism is the
+plan's main open question.
+
+| #   | Item                                                                                                                                                                                                                               | Size | Owner  | Status |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 6.1 | `src/run/steps.ts` — the 5 actions → literal Playwright calls, one small mapping. Unknown action → validation error (should already be caught in M2).                                                                              | S    | Sonnet | todo   |
+| 6.2 | `src/run/metrics.ts` — page-level capture via CDP: paint timing (FCP/LCP), load timing, total render count. **Decide and document the render-count mechanism here**; record the choice in § Locked decisions as D7.                | L    | Opus   | todo   |
+| 6.3 | `src/run/runner.ts` — for a `baseUrl`: launch browser, per scenario `goto(route)` → steps → `delayAfterMs` → capture → `cooldown.betweenScenariosMs`; repeat `runs` times; return raw per-run metrics (no aggregation — that's M7) | M    | Sonnet | todo   |
+
+**Acceptance:** runner produces stable-shaped metrics for the fixture app across 3
+runs; a failing selector fails that scenario with a clear message without killing
+the whole run.
+
+---
+
+### M7 — Stats, diff & JSON report · M · G6
+
+| #   | Item                                                                                                                  | Size | Owner  | Status |
+| --- | --------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 7.1 | `src/helpers/stats.ts` — `mean` / `median` / `trimmed` over N runs, per D6                                            | S    | Haiku  | todo   |
+| 7.2 | `src/report/diff.ts` — aggregate both sides, compute `renderCountPct` / `paintTimeMs` deltas, flag against thresholds | M    | Sonnet | todo   |
+| 7.3 | `src/report/json.ts` — emit `report.json` in the documented shape (`meta`, `scenarios`, `coverage`)                   | S    | Haiku  | todo   |
+
+**Acceptance:** diff is unit-tested with hand-built metric sets, including
+zero-delta, improvement, and regression cases; JSON output matches the shape in
+`PRODUCT.md`.
+
+---
+
+### M8 — Orchestrator wiring · M · G6 · Opus
+
+| #   | Item                                                                                                                                                                                        | Size | Owner | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
+| 8.1 | `src/profile.ts` — `profile(options): Promise<IProfileResult>`: load config → preflight → build ×2 → serve+run off → cooldown → serve+run on → diff → emit. No printing, no `process.exit`. | M    | Opus  | todo   |
+| 8.2 | `src/index.ts` — final public API barrel + type re-exports                                                                                                                                  | XS   | Opus  | todo   |
+| 8.3 | `src/cli.ts` — wire to the real `profile()`, exit `1` when any scenario is flagged                                                                                                          | S    | Opus  | todo   |
+
+**Acceptance:** end-to-end run against `fixtures/demo-app` produces a real
+`report.json`; teardown is guaranteed (servers/browsers closed) even on failure.
+
+---
+
+### M9 — HTML report · L · G7
+
+| #   | Item                                                                                                                                                               | Size | Owner  | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ------ | ------ |
+| 9.1 | `src/report/svg.ts` — inline SVG horizontal bar charts, sorted by gain, accessible labels. Per D3.                                                                 | M    | Sonnet | todo   |
+| 9.2 | `src/report/html.ts` — single self-contained file: inline CSS, inline SVG, embedded JSON. Overview (coverage) + Results (charts, drill-down). No network requests. | L    | Sonnet | todo   |
+| 9.3 | Coverage collection — which components the scenarios actually exercised vs. never touched. Depends on the mechanism chosen in 6.2.                                 | M    | Opus   | todo   |
+
+**Acceptance:** `report.html` opens from `file://` with no console errors and no
+outbound requests; renders correctly for 1 scenario and for 20.
+
+---
+
+### M10 — Determinism hardening · S · G8
+
+| #    | Item                                                                                  | Size | Owner  | Status |
+| ---- | ------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 10.1 | `--runs=N` (default 3) and `--aggregate` wired end to end                             | S    | Sonnet | todo   |
+| 10.2 | Warn in output when run-to-run variance is high enough to make the verdict unreliable | S    | Sonnet | todo   |
+| 10.3 | Document recommended local-run conditions; state plainly it is not a CI gate          | XS   | Sonnet | todo   |
+
+---
+
+### M11 — Docs & release readiness · M · G8
+
+| #    | Item                                                                                                | Size | Owner | Status |
+| ---- | --------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
+| 11.1 | `README.md` — install, quickstart, config reference, CLI options, exit codes                        | M    | Haiku | todo   |
+| 11.2 | `AGENTS.md` — consumer-facing agent context, structurelint's as the template                        | M    | Haiku | todo   |
+| 11.3 | `CLAUDE.md` — refresh Architecture to match what actually shipped                                   | S    | Opus  | todo   |
+| 11.4 | `package.json` — description, keywords, `files`; drop the "placeholder scaffold" wording everywhere | XS   | Haiku | todo   |
+
+**Acceptance:** G8 green — `qoq:check`, `test`, and `build` all pass from clean.
+
+---
+
+### M12 — Stretch: per-component metrics · XL · G9 · post-v1
+
+Not started until v1 ships. **Spike first, then plan** — do not open this as an
+implementation task.
+
+| #    | Item                                                                                                      | Size | Owner  | Status |
+| ---- | --------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 12.1 | Spike: React DevTools profiling hook vs. injected build instrumentation — write up the tradeoff, pick one | L    | Opus   | todo   |
+| 12.2 | Implement per-component render attribution behind the chosen mechanism                                    | XL   | Opus   | todo   |
+| 12.3 | Extend report JSON + HTML with per-component drill-down                                                   | L    | Sonnet | todo   |
+
+---
+
+## Session log
+
+Newest first. One line per session: what shipped, what gate ran, where it stopped.
+
+| Date       | Shipped                                                                                                                       | Gate        | Stopped at |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below) | G1 **PASS** | M2.1       |
+| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                       | —           | M1.1       |
+
+### Defects found and fixed during G1
+
+Both in `src/cli.ts`, both caught by writing the tests rather than by review:
+
+1. **Usage errors bypassed the error contract.** cac throws synchronously from
+   `cli.parse()`, outside the action's `try`/`catch`, so `--runs` with no value
+   printed a raw stack trace and exited `1` instead of the documented `2`.
+   Fixed by extracting a `fail()` helper and wrapping `cli.parse()`.
+2. **Failed scenarios were invisible in the summary** (`src/format.ts`). `passed`
+   is false when a scenario errors, but the summary counted only _flagged_
+   scenarios — an all-errors run printed a red "0 scenario(s) flagged", which
+   reads as a pass. Now reports the failure count alongside.

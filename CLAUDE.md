@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+Development guidance for Claude Code in this repository. Keep this file **short** —
+it loads into every session. Detail lives in the files it points at.
+
+## Orientation — read in this order
+
+1. **`DETAILED_PLAN.md`** — the execution tracker. **Always read the "Resume here"
+   line first.** It says what is done, what is next, and who does it.
+2. **`PRODUCT.md`** — what the tool does and why. Read when a design question needs
+   product context.
+3. This file — commands and conventions.
+
+`AGENTS.md` is the **consumer-facing** context file (shipped in `files`), for agents
+_using_ the tool. `CLAUDE.md` is for _developing_ it. Don't mix them up.
+
+## Commands
+
+```bash
+npm run build          # src/ → bin/ + lib/ (rimraf + rollup ×3 + chmod)
+npm run dev            # build then run the CLI
+npm test               # vitest run
+npm run qoq:check      # ESLint + Prettier + knip + jscpd
+npm run qoq:fix        # auto-fix
+```
+
+## Package shape
+
+Three entry points, three rollup outputs, one package. All `dependencies` stay
+external; the build runs Rollup only — no standalone `tsc`.
+
+| Source         | Output                                   | Built by           |
+| -------------- | ---------------------------------------- | ------------------ |
+| `src/cli.ts`   | `bin/cli.js` (shebang, bundled+terser)   | `rollup.bin.js`    |
+| `src/index.ts` | `lib/index.{mjs,cjs}` + `lib/src/*.d.ts` | `rollup.config.js` |
+| `src/vite.ts`  | `lib/vite.{mjs,cjs}` + d.ts              | `rollup.config.js` |
+
+## Layer rules
+
+`profile()` in `src/profile.ts` is the core flow: **returns a result, never prints,
+never calls `process.exit`**. Only `src/cli.ts` writes to stdout/stderr and sets exit
+codes; only `src/format.ts` turns a result into a string.
+
+```
+cli.ts ──▶ profile.ts ──▶ config · preflight · build · run · report
+   └─────▶ format.ts (pure: result in, string out)
+```
+
+Exit codes come from `EExitCode` (`@ladamczyk/qoq-utils`): `0` pass, `1` findings,
+`2` usage error.
+
+## Conventions
+
+- ESM-only (`"type": "module"`); import TS files **with** `.ts` extensions.
+- `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes` are on — handle
+  array/object access and optional props accordingly.
+- Console output via `picocolors`, CLI parsing via `cac`, config discovery via
+  `cosmiconfig` — same stack as the sibling `../structurelint` project. Match its
+  idiom when in doubt.
+- Interfaces are `I`-prefixed, enums `E`-prefixed, type aliases `T`-prefixed.
+- `playwright` and `babel-plugin-react-compiler` are **peer deps of the target
+  project**, resolved from its cwd. Never auto-install; fail fast with the command.
+- Config validation is **hand-rolled** (no zod). Charts are **hand-rolled inline
+  SVG** (no chart.js). Both deliberate — see `DETAILED_PLAN.md` § Locked decisions.
+
+## Workflow
+
+- Every milestone ends with a quality gate — `qoq` skill (`gate`) plus the
+  `testing-gate` skill for anything with logic. Don't declare a milestone done
+  before its gate passes.
+- After finishing an item, **update `DETAILED_PLAN.md`** (status + "Resume here" +
+  session log) before ending the session. That file is the only thing carrying
+  state between sessions.
+- Delegate implementation to subagents per the plan's owner column; the default
+  session model orchestrates and reviews rather than types out code.
