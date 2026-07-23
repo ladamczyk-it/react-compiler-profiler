@@ -1,13 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { buildBoth } from '../build/build.ts';
 import { serve } from '../build/serve.ts';
+import { FIXTURE_ROOT } from '../test-support/fixture.ts';
 
 import { capturePage, installRenderInstrumentation } from './metrics.ts';
 import { runSteps } from './steps.ts';
@@ -17,8 +17,6 @@ import type { Browser, Page } from 'playwright';
 
 /** Two Vite builds plus a browser launch; nowhere near the default 5s timeout. */
 const SETUP_TIMEOUT_MS = 180_000;
-
-const FIXTURE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../fixtures/demo-app');
 
 const configFor = (outDir: string): IResolvedConfig => ({
   scenarios: [],

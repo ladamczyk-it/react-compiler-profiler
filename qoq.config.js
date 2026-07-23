@@ -20,6 +20,9 @@ export default {
       './src/vite.{js,ts}',
       './fixtures/demo-app/vite.config.js',
       './fixtures/demo-app/src/main.jsx',
+      // Discovered by cosmiconfig at runtime, never imported — the end-to-end
+      // `profile()` test runs with the fixture as its cwd and loads this.
+      './fixtures/demo-app/profiler.config.js',
     ],
     project: ['./src/**/*.{js,ts}', './fixtures/**/*.{js,jsx}'],
     ignore: ['**/rollup.*.js', '**/vitest.config.js', 'eslint.config.js', 'qoq.config.js'],

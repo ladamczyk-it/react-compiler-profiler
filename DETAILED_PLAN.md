@@ -7,36 +7,38 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M6 are done; gates G1–G5 are green** (`qoq --check` clean, 156/156 tests,
+> **M0–M8 are done; gates G1–G6 are green** (`qoq --check` clean, 213/213 tests,
 > build and `tsc --noEmit` clean).
 >
-> **The render-count question is settled — see D8.** A stub React DevTools hook is
-> injected before navigation and counts fibers flagged `PerformedWork`. It needs
-> nothing from the app under test, and `capturePage` also returns a per-component
-> split (`byComponent`) that **M9.3 coverage will want** — but
-> `IScenarioMeasurement` has nowhere to put it yet, so `runner.ts` discards it.
-> Adding that field is 9.3's first move, not a new mechanism.
+> **The tool works end to end.** `profile()` is fully wired: config → preflight →
+> build ×2 → serve+run ×2 → diff → `report.json`. `src/profile.test.ts` drives the
+> real thing against `fixtures/demo-app` (which now carries its own
+> `profiler.config.js`) and asserts the product thesis holds — the compiled build
+> renders strictly less on the tick scenario.
 >
-> **Next up: M7 — stats, diff & JSON report**, gated by G6 together with M8.
-> Nothing in M7 touches a browser; it is pure data over `IBuildMeasurement`, so it
-> is the cheapest milestone to test so far. Two things it must handle:
+> **Next up: M9 — the HTML report**, gated by G7. Start with **9.3, not 9.1**:
+> coverage is the one piece with an unresolved input, and 9.1/9.2 only need to
+> render whatever it produces.
 >
-> - **A scenario's `runs` array can be short or empty** when the scenario failed
->   partway through (`IScenarioMeasurement.error` is set). `stats.ts` and `diff.ts`
->   must not assume `runs.length === config.runs`, and a flagged/failed scenario
->   must not silently read as "no change".
-> - **`renderCountDeltaPct` is a percentage of the compiler-off baseline**, so a
->   zero baseline needs a defined answer rather than `Infinity`/`NaN`.
+> - **Coverage is currently a stub.** `profile.ts` passes a `NO_COVERAGE` block of
+>   zeroes, so the console output honestly reads `0/0 components measured`. Real
+>   coverage needs the set of components the app _contains_, which nothing
+>   discovers yet — `capturePage` only knows which ones _rendered_
+>   (`IPageCapture.byComponent`, discarded by `runner.ts` for want of a field on
+>   `IScenarioMeasurement`). 9.3 is: add that field, thread it through, and decide
+>   how "total components" is discovered. That last part is the open question.
+> - **`format.ts` already renders coverage**, including the unmeasured list and its
+>   `MAX_UNMEASURED_LISTED` cap, so nothing there needs changing.
 >
 > Two things to keep in mind:
 >
 > - **Knip reachability.** Every file must be reachable from an entry
->   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or the fixture's entries) or knip
->   fails the gate — a test-only import counts.
-> - **`profile.ts`** still loads config and runs the peer-dep preflight, then throws
->   "not implemented". `buildBoth`, `serve` and now `runBuild` exist but are **not
->   wired into it yet** — that is M8.1's job, so they are currently reachable only
->   via their tests.
+>   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or a fixture entry in
+>   `qoq.config.js`) or knip fails the gate — a test-only import counts. The
+>   fixture's `profiler.config.js` is listed there because cosmiconfig loads it at
+>   runtime and no import ever points at it.
+> - **`src/test-support/fixture.ts`** now owns `FIXTURE_ROOT` for every suite that
+>   touches the demo app; don't recompute it per file.
 
 ---
 
@@ -115,8 +117,8 @@ fixtures/
 | M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | **done** |
 | M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | **done** |
 | M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | **done** |
-| M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | todo     |
-| M8  | Orchestrator wiring              | M    | Opus           | G6   | todo     |
+| M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | **done** |
+| M8  | Orchestrator wiring              | M    | Opus           | G6   | **done** |
 | M9  | HTML report                      | L    | Sonnet + Opus  | G7   | todo     |
 | M10 | Determinism hardening            | S    | Sonnet         | G8   | todo     |
 | M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | todo     |
@@ -363,13 +365,33 @@ it. 9.3 needs an additive field on that type rather than a new mechanism.
 
 | #   | Item                                                                                                                  | Size | Owner  | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 7.1 | `src/helpers/stats.ts` — `mean` / `median` / `trimmed` over N runs, per D6                                            | S    | Haiku  | todo   |
-| 7.2 | `src/report/diff.ts` — aggregate both sides, compute `renderCountPct` / `paintTimeMs` deltas, flag against thresholds | M    | Sonnet | todo   |
-| 7.3 | `src/report/json.ts` — emit `report.json` in the documented shape (`meta`, `scenarios`, `coverage`)                   | S    | Haiku  | todo   |
+| 7.1 | `src/helpers/stats.ts` — `mean` / `median` / `trimmed` over N runs, per D6                                            | S    | Haiku  | done   |
+| 7.2 | `src/report/diff.ts` — aggregate both sides, compute `renderCountPct` / `paintTimeMs` deltas, flag against thresholds | M    | Sonnet | done   |
+| 7.3 | `src/report/json.ts` — emit `report.json` in the documented shape (`meta`, `scenarios`, `coverage`)                   | S    | Haiku  | done   |
 
 **Acceptance:** diff is unit-tested with hand-built metric sets, including
 zero-delta, improvement, and regression cases; JSON output matches the shape in
 `PRODUCT.md`.
+
+#### Semantics settled for 7.2
+
+- **`flagged` means "meaningful change", in _either_ direction** — not "regression".
+  `IThresholds` says "at or beyond these values", and `format.ts` already colors a
+  flagged scenario by whether it is an improvement, so an improvement large enough
+  to cross a threshold is a finding too. Exit code `1` therefore means "there is
+  something to look at", the linter reading of `EExitCode`, not "the compiler made
+  things worse".
+- **A zero baseline gives a percentage of `0` or `±100`.** `renderCountPct` divides
+  by the compiler-off render count, so a zero baseline has no honest percentage.
+  `Infinity`/`NaN` would serialize to `null` and poison the JSON, so: equal sides →
+  `0`, otherwise `±100`, which still crosses any sane threshold. A real page cannot
+  hit this — `capturePage` throws when React never rendered — so this is a
+  defensive corner, not a supported result.
+- **Nothing is rounded.** `report.json` is the source of truth and keeps the raw
+  floats; `format.ts` already rounds for display.
+- **A failed scenario is never flagged.** It carries `error`, no `delta`, and
+  `flagged: false` — `IProfileResult.passed` accounts for failures separately, so
+  folding them into `flagged` would double-count them.
 
 ---
 
@@ -377,9 +399,9 @@ zero-delta, improvement, and regression cases; JSON output matches the shape in
 
 | #   | Item                                                                                                                                                                                        | Size | Owner | Status |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
-| 8.1 | `src/profile.ts` — `profile(options): Promise<IProfileResult>`: load config → preflight → build ×2 → serve+run off → cooldown → serve+run on → diff → emit. No printing, no `process.exit`. | M    | Opus  | todo   |
-| 8.2 | `src/index.ts` — final public API barrel + type re-exports                                                                                                                                  | XS   | Opus  | todo   |
-| 8.3 | `src/cli.ts` — wire to the real `profile()`, exit `1` when any scenario is flagged                                                                                                          | S    | Opus  | todo   |
+| 8.1 | `src/profile.ts` — `profile(options): Promise<IProfileResult>`: load config → preflight → build ×2 → serve+run off → cooldown → serve+run on → diff → emit. No printing, no `process.exit`. | M    | Opus  | done   |
+| 8.2 | `src/index.ts` — final public API barrel + type re-exports                                                                                                                                  | XS   | Opus  | done   |
+| 8.3 | `src/cli.ts` — wire to the real `profile()`, exit `1` when any scenario is flagged                                                                                                          | S    | Opus  | done   |
 
 **Acceptance:** end-to-end run against `fixtures/demo-app` produces a real
 `report.json`; teardown is guaranteed (servers/browsers closed) even on failure.
@@ -439,14 +461,40 @@ implementation task.
 
 Newest first. One line per session: what shipped, what gate ran, where it stopped.
 
-| Date       | Shipped                                                                                                                               | Gate        | Stopped at |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
-| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted | G5 **PASS** | M7.1       |
-| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                | G4 **PASS** | M6.1       |
-| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)         | G3 **PASS** | M5.1       |
-| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total          | G2 **PASS** | M4.1       |
-| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)         | G1 **PASS** | M2.1       |
-| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                               | —           | M1.1       |
+| Date       | Shipped                                                                                                                                           | Gate        | Stopped at |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total | G6 **PASS** | M9.3       |
+| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted             | G5 **PASS** | M7.1       |
+| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                            | G4 **PASS** | M6.1       |
+| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)                     | G3 **PASS** | M5.1       |
+| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                      | G2 **PASS** | M4.1       |
+| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS** | M2.1       |
+| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —           | M1.1       |
+
+### Notes from G6
+
+- **Two defects caught in review, not by the tests.** `report/diff.ts` re-wrapped
+  `measurement.error` in the same `Scenario "<name>" failed:` prefix the runner had
+  already applied, so a real report would have said it twice; the message is now
+  passed through verbatim and only the side label is added. `report/json.ts`
+  returned `Promise.resolve()` around synchronous `writeFileSync`/`mkdirSync` — a
+  promise-shaped API that still blocks — and now uses `node:fs/promises`.
+- **A test was polluting the repo.** `json.test.ts` exercised a relative `outDir`
+  from the default cwd, leaving a stray `relative-out-dir/report.json` in the
+  project root on every run. It now chdirs into its temp dir first.
+- **JSCPD found the one duplication worth removing.** Four suites each recomputed
+  the fixture path with the same `import.meta.url` dance; that now lives in
+  `src/test-support/fixture.ts`. The remaining clone it reports between test import
+  blocks is a false positive — there is nothing to extract from an import list.
+- **A timing test flaked at 697ms against a 700ms floor.** The pause tests are
+  differential, and the margin was too tight for ~300ms of browser-launch variance.
+  The pause is now 1000ms per scenario with the assertion at 60% of expected, so
+  the floor sits clear of the noise rather than a hair above it.
+- **M8's teardown-on-failure path is covered by inspection, not a test.** Forcing
+  `runBuild` to throw from inside `profile()` needs the browser mocked, and
+  observing that the server closed needs a handle the caller never sees. What is
+  tested is the consequence that matters: a scenario that cannot run leaves the
+  rest of the run intact and still produces a report.
 
 ### Notes from G5
 

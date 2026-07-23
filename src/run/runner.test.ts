@@ -1,14 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, join } from 'node:path';
 
 import { chromium } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { buildBoth } from '../build/build.ts';
 import { serve } from '../build/serve.ts';
+import { FIXTURE_ROOT } from '../test-support/fixture.ts';
 
 import { runBuild } from './runner.ts';
 
@@ -21,8 +21,6 @@ const SETUP_TIMEOUT_MS = 180_000;
 
 /** Several page loads per test, run sequentially on purpose — allow room for that. */
 const TEST_TIMEOUT_MS = 30_000;
-
-const FIXTURE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../fixtures/demo-app');
 
 /** A resolved config with no cooldown, pointed at the fixture app's output dir. */
 const configFor = (outDir: string, scenarios: IScenario[], runs = 1): IResolvedConfig => ({
@@ -251,11 +249,15 @@ describe('runBuild — configured pauses', () => {
 
   /**
    * Both tests below are differential — a pause is only detectable against the
-   * same work done without it, since page loads dominate the wall clock. The
-   * margin absorbs run-to-run variance while staying far below the pause itself.
+   * same work done without it, since page loads dominate the wall clock.
+   *
+   * Two pauses per call means `2 × PAUSE_MS` of expected difference, and the
+   * assertion demands only 60% of that. Browser launch and page loads have been
+   * observed to vary by ~300ms between two identical calls, so the floor sits
+   * well clear of the noise rather than a hair above it.
    */
-  const PAUSE_MS = 500;
-  const MIN_OBSERVED_MS = 700;
+  const PAUSE_MS = 1000;
+  const MIN_OBSERVED_MS = 1200;
 
   let baselineMs: number;
 

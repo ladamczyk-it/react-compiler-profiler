@@ -1,10 +1,10 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { FIXTURE_ROOT } from '../test-support/fixture.ts';
 import { COMPILER_ENV_VAR } from '../vite.ts';
 
 import { buildBoth, BUILD_DIR_NAMES, buildVariant } from './build.ts';
@@ -14,8 +14,6 @@ import type { IBuildOutputs, IResolvedConfig } from '../types.ts';
 
 /** Vite builds are slow enough that the default 5s timeout is not survivable. */
 const BUILD_TIMEOUT_MS = 180_000;
-
-const FIXTURE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../fixtures/demo-app');
 
 /** Builds a resolved config pointing at the fixture app, writing into `outDir`. */
 const configFor = (outDir: string, root = FIXTURE_ROOT): IResolvedConfig => ({
