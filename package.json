@@ -53,6 +53,7 @@
   "dependencies": {
     "@ladamczyk/qoq-utils": "5.2.0",
     "cac": "7.0.0",
+    "cosmiconfig": "9.0.2",
     "picocolors": "1.1.1"
   },
   "devDependencies": {

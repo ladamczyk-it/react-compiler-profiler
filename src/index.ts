@@ -1,3 +1,4 @@
+export { loadConfig, resolveConfig } from './config.ts';
 export { format } from './format.ts';
 export { profile } from './profile.ts';
 

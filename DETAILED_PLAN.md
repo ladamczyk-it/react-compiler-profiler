@@ -7,17 +7,17 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0 and M1 are done; gate G1 is green** (`qoq --check` clean, 30/30 tests, build
-> and `tsc --noEmit` clean).
+> **M0–M3 are done; gate G2 is green** (`qoq --check` clean, 103/103 tests, build
+> and `tsc --noEmit` clean). `cosmiconfig@9.0.2` is back as a runtime dependency.
 >
-> **Next up: M2.1 — `src/config.ts`.** Reinstall `cosmiconfig` as part of that item
-> (it was removed for now; knip fails the gate on a dependency nothing imports).
-> M2 and M3 share gate G2, so run both before gating.
+> **Next up: M4 — Vite plugin + build wiring**, gated by G3 on its own.
 >
-> ⚠ **Blocker for the session model: this repo has no commits at all** — branch
-> `master` is unborn and every file is untracked. Nothing can be committed at the
-> end of a session, and QoQ's snapshot safety net degrades to manual file copies.
-> Needs an initial commit before the next session ends. Awaiting the user's call.
+> Note for M4/M5: knip stays quiet only while every file is reachable from
+> `src/index.ts` or `src/cli.ts`. `profile.ts` now really does load config and run
+> the peer-dep preflight before throwing "not implemented", and `loadConfig` /
+> `resolveConfig` are exported from the barrel (`PRODUCT.md` documents `loadConfig`
+> as public API). `helpers/ports.ts` is currently reachable only through its own
+> test — `build/serve.ts` (M5.2) is its first production caller.
 
 ---
 
@@ -90,8 +90,8 @@ fixtures/
 | --- | -------------------------------- | ---- | -------------- | ---- | -------- |
 | M0  | Docs & baseline                  | S    | Opus           | —    | **done** |
 | M1  | Types, format, CLI shell         | M    | Opus + Sonnet  | G1   | **done** |
-| M2  | Config load & validate           | M    | Sonnet         | G2   | todo     |
-| M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | todo     |
+| M2  | Config load & validate           | M    | Sonnet         | G2   | **done** |
+| M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | **done** |
 | M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | todo     |
 | M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | todo     |
 | M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | todo     |
@@ -174,9 +174,9 @@ The contract everything else builds against. Types first, deliberately Opus-owne
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ------ | ------ |
 | 1.0 | Runtime deps installed: `@ladamczyk/qoq-utils`, `cac`, `cosmiconfig`, `picocolors` (scaffold had none)                                                                                                                                                                                                                               | XS   | Opus   | done   |
 | 1.1 | `src/types.ts` — full surface: `IProfilerConfig`/`IResolvedConfig`, `IScenario`, `TStep` (discriminated union over the 5 actions), `IThresholds`, `ICooldown`, `IMetrics`, `IScenarioMeasurement`, `IBuildMeasurement`, `IScenarioResult`, `IDelta`, `ICoverage`, `IReport`, `IProfileOptions`, `IProfileResult`, `IValidationError` | M    | Opus   | done   |
-| 1.2 | `src/format.ts` — `format(result, json = false)`: colorized summary or JSON. Pure.                                                                                                                                                                                                                                                   | S    | Sonnet | wip    |
-| 1.3 | `src/cli.ts` — `cac('react-compiler-profiler')`, no `--config` (root discovery), `--runs`, `--aggregate`, `--out`, `--json`; try/catch → `EExitCode`. Plus `src/profile.ts` stub throwing "not implemented" so the CLI compiles and its error path is real.                                                                          | S    | Sonnet | wip    |
-| 1.4 | `src/index.ts` — barrel, exports what exists so far                                                                                                                                                                                                                                                                                  | XS   | Sonnet | wip    |
+| 1.2 | `src/format.ts` — `format(result, json = false)`: colorized summary or JSON. Pure.                                                                                                                                                                                                                                                   | S    | Sonnet | done   |
+| 1.3 | `src/cli.ts` — `cac('react-compiler-profiler')`, no `--config` (root discovery), `--runs`, `--aggregate`, `--out`, `--json`; try/catch → `EExitCode`. Plus `src/profile.ts` stub throwing "not implemented" so the CLI compiles and its error path is real.                                                                          | S    | Sonnet | done   |
+| 1.4 | `src/index.ts` — barrel, exports what exists so far                                                                                                                                                                                                                                                                                  | XS   | Sonnet | done   |
 
 **Acceptance:** `npm run build` produces all three outputs; `npm run dev -- --help`
 prints usage; `format()` has tests for pass / findings / json paths.
@@ -187,9 +187,9 @@ prints usage; `format()` has tests for pass / findings / json paths.
 
 | #   | Item                                                                                                                                                                                                                                                                                               | Size | Owner  | Status |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 2.1 | `src/config.ts` — **reinstall `cosmiconfig` first** (removed in M1: knip fails the gate on a dependency nothing imports yet). Discovery of `profiler.config.{ts,js,mjs,cjs}` at project root, `searchStrategy: 'project'`, returns default export. No `--config` override (mirrors structurelint). | S    | Sonnet | todo   |
-| 2.2 | `src/helpers/validate.ts` — hand-rolled validation of the whole config tree. Path-precise messages (`scenarios[1].steps[0].selector is required for action "click"`). Collect **all** errors, don't bail on the first.                                                                             | M    | Sonnet | todo   |
-| 2.3 | Defaults + merge — `DEFAULT_RUNS`, `DEFAULT_THRESHOLDS`, `DEFAULT_COOLDOWN`, `DEFAULT_OUT_DIR`; CLI flags override config, config overrides defaults                                                                                                                                               | S    | Haiku  | todo   |
+| 2.1 | `src/config.ts` — **reinstall `cosmiconfig` first** (removed in M1: knip fails the gate on a dependency nothing imports yet). Discovery of `profiler.config.{ts,js,mjs,cjs}` at project root, `searchStrategy: 'project'`, returns default export. No `--config` override (mirrors structurelint). | S    | Sonnet | done   |
+| 2.2 | `src/helpers/validate.ts` — hand-rolled validation of the whole config tree. Path-precise messages (`scenarios[1].steps[0].selector is required for action "click"`). Collect **all** errors, don't bail on the first.                                                                             | M    | Sonnet | done   |
+| 2.3 | Defaults + merge — `DEFAULT_RUNS`, `DEFAULT_THRESHOLDS`, `DEFAULT_COOLDOWN`, `DEFAULT_OUT_DIR`; CLI flags override config, config overrides defaults                                                                                                                                               | S    | Haiku  | done   |
 
 **Acceptance:** valid fixture config loads and normalizes; each invalid-config case
 produces a specific message; missing config file gives a usage-level error naming
@@ -201,8 +201,8 @@ the expected filenames.
 
 | #   | Item                                                                                                                                                                                                      | Size | Owner | Status |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
-| 3.1 | `src/helpers/peer-deps.ts` — resolve `playwright` and `babel-plugin-react-compiler` **from the target project cwd**. Missing → error naming the package and the exact `npm i -D` command. Never installs. | S    | Haiku | todo   |
-| 3.2 | `src/helpers/ports.ts` — allocate a free ephemeral port (bind `:0`, read back, release). Per D5.                                                                                                          | XS   | Haiku | todo   |
+| 3.1 | `src/helpers/peer-deps.ts` — resolve `playwright` and `babel-plugin-react-compiler` **from the target project cwd**. Missing → error naming the package and the exact `npm i -D` command. Never installs. | S    | Haiku | done   |
+| 3.2 | `src/helpers/ports.ts` — allocate a free ephemeral port (bind `:0`, read back, release). Per D5.                                                                                                          | XS   | Haiku | done   |
 
 **Acceptance:** peer-dep check is unit-tested against a temp dir with/without the
 packages; port helper never returns the same port twice in a tight loop.
@@ -334,8 +334,19 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                       | Gate        | Stopped at |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total  | G2 **PASS** | M4.1       |
 | 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below) | G1 **PASS** | M2.1       |
 | 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                       | —           | M1.1       |
+
+### Deviations during M2 + M3
+
+- **2.3 went to Sonnet, not Haiku.** The defaults and the merge function are four
+  constants and one `resolveConfig` inside `config.ts` — splitting one file across
+  two agents would have cost more in coordination than the item is worth.
+- **Two orchestrator-side corrections after the agents returned.** `resolveConfig`
+  left a relative `config.root` relative, so `outDir` resolved against a path that
+  itself depended on the cwd; `root` is now absolutized first. `getFreePort`
+  carried a redundant `AddressInfo` cast after its own type guard.
 
 ### Defects found and fixed during G1
 

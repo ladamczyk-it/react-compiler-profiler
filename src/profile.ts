@@ -1,11 +1,19 @@
+import { loadConfig, resolveConfig } from './config.ts';
+import { assertPeerDeps } from './helpers/peer-deps.ts';
+
 import type { IProfileOptions, IProfileResult } from './types.ts';
 
 /**
  * Orchestrates a profiling run — builds and serves the app with and without
  * React Compiler, replays every scenario against both, and writes the report.
- * Placeholder pending the orchestrator milestone.
+ *
+ * Config loading and preflight are wired; everything downstream of them lands
+ * with the build, run and report milestones.
  */
-// eslint-disable-next-line @typescript-eslint/require-await, @typescript-eslint/no-unused-vars -- stub throws before options is used or any await lands
-export const profile = async (_options: IProfileOptions): Promise<IProfileResult> => {
-  throw new Error('profile() is not implemented yet');
+export const profile = async (options: IProfileOptions): Promise<IProfileResult> => {
+  const config = resolveConfig(await loadConfig(), options);
+
+  assertPeerDeps(config.root);
+
+  throw new Error('profile() is not implemented yet: the build and run stages are pending.');
 };
