@@ -2,31 +2,19 @@ import { buildBoth } from './build/build.ts';
 import { serve } from './build/serve.ts';
 import { loadConfig, resolveConfig } from './config.ts';
 import { assertPeerDeps } from './helpers/peer-deps.ts';
+import { collectCoverage, discoverComponents } from './report/coverage.ts';
 import { diffScenarios } from './report/diff.ts';
+import { writeHtmlReport } from './report/html.ts';
 import { buildReport, writeReport } from './report/json.ts';
 import { runBuild } from './run/runner.ts';
 
 import type {
   IBuildMeasurement,
   IBuildOutput,
-  ICoverage,
   IProfileOptions,
   IProfileResult,
   IResolvedConfig,
 } from './types.ts';
-
-/**
- * Coverage is not collected yet — it needs the set of components the app
- * _contains_, not merely the ones some scenario happened to render, and
- * discovering those is M9.3's job. Reported as an empty block rather than
- * guessed at: `capturePage` knows which components rendered, but nothing yet
- * knows which ones never did.
- */
-const NO_COVERAGE: ICoverage = {
-  totalComponents: 0,
-  measuredComponents: 0,
-  unmeasuredComponents: [],
-};
 
 /** Waits `ms` milliseconds; a no-op for a non-positive value. */
 const delay = (ms: number): Promise<void> =>
@@ -79,9 +67,15 @@ export const profile = async (options: IProfileOptions): Promise<IProfileResult>
   const compilerOn = await measureVariant(outputs.compilerOn, config);
 
   const scenarios = diffScenarios(compilerOff, compilerOn, config);
-  const report = buildReport(scenarios, NO_COVERAGE, config);
+  const coverage = collectCoverage(
+    [compilerOff, compilerOn],
+    await discoverComponents(config.root)
+  );
+  const report = buildReport(scenarios, coverage, config);
 
-  await writeReport(report, config.outDir);
+  // `report.json` is the source of truth and `report.html` is a view of it, but
+  // neither is more urgent than the other — write both before returning.
+  await Promise.all([writeReport(report, config.outDir), writeHtmlReport(report, config.outDir)]);
 
   return {
     passed: scenarios.every((scenario) => !scenario.flagged && scenario.error === undefined),

@@ -1,10 +1,13 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
+import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { profile } from './profile.ts';
+import { HTML_FILE_NAME } from './report/html.ts';
 import { REPORT_FILE_NAME } from './report/json.ts';
 import { FIXTURE_ROOT } from './test-support/fixture.ts';
 
@@ -74,6 +77,53 @@ describe('profile — end to end against the fixture app', () => {
     expect(tick?.delta?.renderCount).toBeLessThan(0);
     expect(tick?.delta?.renderCountPct).toBeLessThan(0);
   });
+
+  it('reports real coverage, not a stub', () => {
+    // Between them the two scenarios render every component the fixture has, so
+    // this asserts both halves: discovery found them, and the run measured them.
+    expect(result.report.coverage).toStrictEqual({
+      totalComponents: 4,
+      measuredComponents: 4,
+      unmeasuredComponents: [],
+    });
+  });
+
+  it(
+    'writes a report.html that opens from file:// with no console errors and no network',
+    async () => {
+      const browser = await chromium.launch();
+      const consoleErrors: string[] = [];
+      const externalRequests: string[] = [];
+
+      try {
+        const page = await browser.newPage();
+
+        page.on('console', (message) => {
+          if (message.type() === 'error') {
+            consoleErrors.push(message.text());
+          }
+        });
+        page.on('pageerror', (error) => consoleErrors.push(error.message));
+        page.on('request', (request) => {
+          // The document itself is a file:// request; anything else means the
+          // "self-contained, no outbound requests" promise is broken.
+          if (!request.url().startsWith('file://')) {
+            externalRequests.push(request.url());
+          }
+        });
+
+        await page.goto(pathToFileURL(join(outDir, HTML_FILE_NAME)).href);
+
+        expect(consoleErrors).toStrictEqual([]);
+        expect(externalRequests).toStrictEqual([]);
+        // Proof the page actually rendered the report rather than a blank shell.
+        expect(await page.textContent('body')).toContain('dashboard-tick');
+      } finally {
+        await browser.close();
+      }
+    },
+    PROFILE_TIMEOUT_MS
+  );
 
   it('agrees with itself on whether the run passed', () => {
     const flagged = result.report.scenarios.some((scenario) => scenario.flagged);

@@ -3,9 +3,9 @@ import { chromium } from 'playwright';
 import { capturePage, installRenderInstrumentation } from './metrics.ts';
 import { runStep, runSteps } from './steps.ts';
 
+import type { IPageCapture } from './metrics.ts';
 import type {
   IBuildMeasurement,
-  IMetrics,
   IResolvedConfig,
   IScenario,
   IScenarioMeasurement,
@@ -31,7 +31,7 @@ const runScenarioOnce = async (
   browser: Browser,
   scenario: IScenario,
   baseUrl: string
-): Promise<IMetrics> => {
+): Promise<IPageCapture> => {
   const page = await browser.newPage();
 
   try {
@@ -40,7 +40,7 @@ const runScenarioOnce = async (
     await runSteps(page, scenario.steps, baseUrl);
     await delay(scenario.delayAfterMs);
 
-    return (await capturePage(page)).metrics;
+    return await capturePage(page);
   } finally {
     await page.close();
   }
@@ -50,9 +50,42 @@ const runScenarioOnce = async (
 interface IScenarioState {
   scenario: IScenario;
   measurement: IScenarioMeasurement;
+  /**
+   * Component names seen so far, across every run of this scenario. A set,
+   * because runs overlap almost entirely and the measurement wants each name once.
+   */
+  components: Set<string>;
   /** Set once the scenario has thrown; later runs skip it instead of retrying. */
   broken: boolean;
 }
+
+/**
+ * Runs one repetition of `state`'s scenario, folding the result into its
+ * measurement. A failure is recorded on the measurement and marks the scenario
+ * broken rather than propagating — the caller's loop must survive it.
+ */
+const attemptScenario = async (
+  browser: Browser,
+  state: IScenarioState,
+  baseUrl: string
+): Promise<void> => {
+  try {
+    const capture = await runScenarioOnce(browser, state.scenario, baseUrl);
+
+    state.measurement.runs.push(capture.metrics);
+
+    for (const component of Object.keys(capture.byComponent)) {
+      state.components.add(component);
+    }
+
+    state.measurement.components = [...state.components];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    state.measurement.error = `Scenario "${state.scenario.name}" failed: ${message}`;
+    state.broken = true;
+  }
+};
 
 /**
  * Runs `config.runs` repetitions of every configured scenario, in order,
@@ -75,7 +108,8 @@ export const runBuild = async (
   try {
     const states: IScenarioState[] = config.scenarios.map((scenario) => ({
       scenario,
-      measurement: { name: scenario.name, runs: [] },
+      measurement: { name: scenario.name, runs: [], components: [] },
+      components: new Set<string>(),
       broken: false,
     }));
 
@@ -85,16 +119,7 @@ export const runBuild = async (
           continue;
         }
 
-        try {
-          const metrics = await runScenarioOnce(browser, state.scenario, baseUrl);
-
-          state.measurement.runs.push(metrics);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-
-          state.measurement.error = `Scenario "${state.scenario.name}" failed: ${message}`;
-          state.broken = true;
-        }
+        await attemptScenario(browser, state, baseUrl);
 
         await delay(config.cooldown.betweenScenariosMs);
       }

@@ -20,7 +20,15 @@ const metrics = (renderCount: number, paintTimeMs: number, loadTimeMs = 500): IM
 });
 
 /** Builds an {@link IScenarioMeasurement} with successful runs and no error. */
-const measurement = (name: string, runs: IMetrics[]): IScenarioMeasurement => ({ name, runs });
+const measurement = (
+  name: string,
+  runs: IMetrics[],
+  components: string[] = []
+): IScenarioMeasurement => ({
+  name,
+  runs,
+  components,
+});
 
 /** Builds a failed {@link IScenarioMeasurement}, optionally with partial runs. */
 const failedMeasurement = (
@@ -30,6 +38,7 @@ const failedMeasurement = (
 ): IScenarioMeasurement => ({
   name,
   runs,
+  components: [],
   error,
 });
 

@@ -141,6 +141,12 @@ export interface IScenarioMeasurement {
   name: string;
   /** One entry per repetition; length is `runs` unless the scenario failed. */
   runs: IMetrics[];
+  /**
+   * Names of the components this scenario rendered, unioned across its runs.
+   * Feeds scenario coverage — not per-component timing, which stays out of v1
+   * per D4.
+   */
+  components: string[];
   /** Present when the scenario could not be completed. */
   error?: string;
 }

@@ -7,30 +7,32 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M8 are done; gates G1–G6 are green** (`qoq --check` clean, 213/213 tests,
-> build and `tsc --noEmit` clean).
+> **M0–M9 are done; gates G1–G7 are green** (`qoq --check` clean, 258/258 tests,
+> build and `tsc --noEmit` clean). **The product is feature-complete for v1** —
+> what remains is hardening (M10) and docs (M11).
 >
-> **The tool works end to end.** `profile()` is fully wired: config → preflight →
-> build ×2 → serve+run ×2 → diff → `report.json`. `src/profile.test.ts` drives the
-> real thing against `fixtures/demo-app` (which now carries its own
-> `profiler.config.js`) and asserts the product thesis holds — the compiled build
-> renders strictly less on the tick scenario.
+> **Next up: M10 — determinism hardening**, gated by G8 with M11. All three items
+> are Sonnet-sized. Note 10.1 is **partly already true**: `--runs` and
+> `--aggregate` are parsed, validated and threaded through `resolveConfig` into
+> `runner.ts` and `diff.ts`, and `src/profile.test.ts` asserts a `--runs` override
+> reaches `meta.runs`. What 10.1 still owes is an end-to-end check that
+> `--aggregate` changes the numbers, not just the metadata. 10.2 (variance
+> warnings) is genuinely new work and needs a home for the warning on
+> `IProfileResult` — `format.ts` has no field to print it from today.
 >
-> **Next up: M9 — the HTML report**, gated by G7. Start with **9.3, not 9.1**:
-> coverage is the one piece with an unresolved input, and 9.1/9.2 only need to
-> render whatever it produces.
+> **The tool works end to end.** `profile()` runs config → preflight → build ×2 →
+> serve+run ×2 → diff → coverage → `report.json` **and** `report.html`.
+> `src/profile.test.ts` drives the real thing against `fixtures/demo-app` (which
+> carries its own `profiler.config.js`), asserts the product thesis holds — the
+> compiled build renders strictly less on the tick scenario — and opens the
+> generated HTML in a browser to prove it is self-contained.
 >
-> - **Coverage is currently a stub.** `profile.ts` passes a `NO_COVERAGE` block of
->   zeroes, so the console output honestly reads `0/0 components measured`. Real
->   coverage needs the set of components the app _contains_, which nothing
->   discovers yet — `capturePage` only knows which ones _rendered_
->   (`IPageCapture.byComponent`, discarded by `runner.ts` for want of a field on
->   `IScenarioMeasurement`). 9.3 is: add that field, thread it through, and decide
->   how "total components" is discovered. That last part is the open question.
-> - **`format.ts` already renders coverage**, including the unmeasured list and its
->   `MAX_UNMEASURED_LISTED` cap, so nothing there needs changing.
+> Three things to keep in mind:
 >
-> Two things to keep in mind:
+> - **Coverage's denominator is an estimate, by decision — see D9.** If a report
+>   ever looks wrong about "components never rendered", suspect the discovery
+>   heuristic in `report/coverage.ts` before suspecting the runtime tally, which
+>   React reports exactly.
 >
 > - **Knip reachability.** Every file must be reachable from an entry
 >   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or a fixture entry in
@@ -60,16 +62,17 @@ any session.**
 
 Settled at planning time — don't relitigate without a reason.
 
-| #   | Decision                  | Choice                                                                           | Why                                                                                     |
-| --- | ------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                           | One repo, one release, no version skew between CLI and plugin                           |
-| D2  | Config validation         | Hand-rolled validator, no `zod`                                                  | Zero added runtime deps, precise error messages, matches `../structurelint`             |
-| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                    | Genuinely self-contained report; bar charts don't need a library                        |
-| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                      | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker        |
-| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                     | Safe for parallel runs; resolves plan open question §10                                 |
-| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                           | Robust to outliers without discarding data silently; resolves §10                       |
-| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below |
-| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork` | The only mechanism that works on an **unmodified** production React app — see below     |
+| #   | Decision                  | Choice                                                                           | Why                                                                                                |
+| --- | ------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                           | One repo, one release, no version skew between CLI and plugin                                      |
+| D2  | Config validation         | Hand-rolled validator, no `zod`                                                  | Zero added runtime deps, precise error messages, matches `../structurelint`                        |
+| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                    | Genuinely self-contained report; bar charts don't need a library                                   |
+| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                      | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker                   |
+| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                     | Safe for parallel runs; resolves plan open question §10                                            |
+| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                           | Robust to outliers without discarding data silently; resolves §10                                  |
+| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below            |
+| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork` | The only mechanism that works on an **unmodified** production React app — see below                |
+| D9  | Component discovery       | Text scan of the app's `.jsx`/`.tsx` for exported PascalCase bindings            | Coverage needs a denominator; a precise one needs a parser this package refuses to add — see below |
 
 ---
 
@@ -119,7 +122,7 @@ fixtures/
 | M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | **done** |
 | M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | **done** |
 | M8  | Orchestrator wiring              | M    | Opus           | G6   | **done** |
-| M9  | HTML report                      | L    | Sonnet + Opus  | G7   | todo     |
+| M9  | HTML report                      | L    | Sonnet + Opus  | G7   | **done** |
 | M10 | Determinism hardening            | S    | Sonnet         | G8   | todo     |
 | M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | todo     |
 | M12 | _Stretch:_ per-component metrics | XL   | Opus           | G9   | todo     |
@@ -412,12 +415,43 @@ zero-delta, improvement, and regression cases; JSON output matches the shape in
 
 | #   | Item                                                                                                                                                               | Size | Owner  | Status |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ------ | ------ |
-| 9.1 | `src/report/svg.ts` — inline SVG horizontal bar charts, sorted by gain, accessible labels. Per D3.                                                                 | M    | Sonnet | todo   |
-| 9.2 | `src/report/html.ts` — single self-contained file: inline CSS, inline SVG, embedded JSON. Overview (coverage) + Results (charts, drill-down). No network requests. | L    | Sonnet | todo   |
-| 9.3 | Coverage collection — which components the scenarios actually exercised vs. never touched. Depends on the mechanism chosen in 6.2.                                 | M    | Opus   | todo   |
+| 9.1 | `src/report/svg.ts` — inline SVG horizontal bar charts, sorted by gain, accessible labels. Per D3.                                                                 | M    | Sonnet | done   |
+| 9.2 | `src/report/html.ts` — single self-contained file: inline CSS, inline SVG, embedded JSON. Overview (coverage) + Results (charts, drill-down). No network requests. | L    | Sonnet | done   |
+| 9.3 | Coverage collection — which components the scenarios actually exercised vs. never touched. Discovery mechanism recorded as **D9**.                                 | M    | Opus   | done   |
 
-**Acceptance:** `report.html` opens from `file://` with no console errors and no
-outbound requests; renders correctly for 1 scenario and for 20.
+**Acceptance — met.** `src/profile.test.ts` opens the _real_ generated
+`report.html` in Chromium over `file://` and asserts zero console errors and zero
+non-`file://` requests; `html.test.ts` covers 1 and 20 scenarios, an all-failed
+report, and the escaping cases. Verified by eye in both light and dark themes.
+
+#### D9 — how "total components" is decided
+
+Coverage needs two sets. The **measured** set is exact: React tells us which
+components rendered (D8's fiber walk), and `runner.ts` now unions those names per
+scenario onto `IScenarioMeasurement.components`. The **contained** set cannot come
+from the runtime at all — a component nothing rendered leaves no trace — so it is
+read from the source.
+
+`report/coverage.ts` scans the app's `.jsx`/`.tsx` files for exported bindings that
+_look like_ components: an initial capital plus at least one lower-case letter and
+no underscore, which admits `Dashboard` and rejects `MAX_ROWS` and `formatLabel`.
+It handles `export function`, `export const`, and `export { X as Y }` (the published
+name is what a render tally would show). `node_modules`, `dist`, `build`,
+`coverage`, and dot-directories — including the profiler's own output — are never
+walked.
+
+**This is an estimate and is documented as one.** Proving a function returns JSX
+needs a real parser, and adding one contradicts the hand-rolled posture D2 and D3
+already set for this package. The failure modes are bounded and in the safe
+direction: a PascalCase non-component export inflates the denominator (coverage
+looks worse than it is), and a dynamically-created component is missed. A
+component that rendered but was never discovered is still counted in
+`totalComponents`, so the report can never claim to have measured more components
+than exist.
+
+**Consequence for M12:** `IScenarioMeasurement.components` carries names only, not
+per-component render counts. `capturePage` has the counts (`IPageCapture.byComponent`)
+if the stretch goal ever wants them; nothing is lost, it just is not plumbed.
 
 ---
 
@@ -463,6 +497,7 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                                           | Gate        | Stopped at |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M9 — coverage collection + D9 (Opus), `report/svg.ts` and `report/html.ts` (Sonnet); both reports now written; 45 new tests, 258 total            | G7 **PASS** | M10.1      |
 | 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total | G6 **PASS** | M9.3       |
 | 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted             | G5 **PASS** | M7.1       |
 | 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                            | G4 **PASS** | M6.1       |
@@ -470,6 +505,28 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 | 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                      | G2 **PASS** | M4.1       |
 | 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS** | M2.1       |
 | 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —           | M1.1       |
+
+### Notes from G7
+
+- **Two ESLint errors came from M9's own code, both mine.** `coverage.ts` split
+  export clauses on `/\s+as\s+/`, whose backtracking is super-linear
+  (`sonarjs/super-linear-regex`) — it now splits on plain whitespace and takes the
+  last token, which is the published name either way. Threading component names
+  through `runner.ts` pushed `runBuild` over the cognitive-complexity limit; the
+  per-attempt body is now its own `attemptScenario`.
+- **The report was reviewed by eye, not just asserted on.** Rendering a synthetic
+  report (six scenarios, one failed, five unmeasured components) and screenshotting
+  it light and dark caught two layout faults no test would have: the charts sat in
+  a two-column grid that squeezed a 720-unit SVG to ~500px and shrank every label
+  with it, and each `<svg>` then rendered at its intrinsic width inside a wider
+  card, leaving dead space. Charts are now one per row and fill their card.
+- **`svg.ts` gained label truncation in review.** A long scenario name overflowed
+  the 160-unit label column and got clipped mid-word; the visible label is now
+  truncated and the bar's `<title>` keeps the full name.
+- **Advisory left standing:** JSCPD reports an 11-line clone between
+  `html.test.ts` and `json.test.ts` — two independently written scenario fixtures
+  that happen to share the same numbers. It is under threshold and `qoq --check`
+  passes; extracting a shared fixture would couple two suites for no real gain.
 
 ### Notes from G6
 
