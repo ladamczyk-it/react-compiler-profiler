@@ -8,6 +8,7 @@ const sourceDir = './src';
 const outputDir = './lib';
 const input = {
   index: `${sourceDir}/index.ts`,
+  vite: `${sourceDir}/vite.ts`,
 };
 const plugins = [
   typescript({
@@ -15,7 +16,13 @@ const plugins = [
   }),
 ];
 
-const external = [...builtinModules, ...Object.keys(pkg.dependencies)];
+// Peer dependencies belong to the target project — `src/vite.ts` imports `vite`
+// and pulls the compiler packages in dynamically, and none of them may be bundled.
+const external = [
+  ...builtinModules,
+  ...Object.keys(pkg.dependencies),
+  ...Object.keys(pkg.peerDependencies),
+];
 
 export default {
   input,

@@ -7,17 +7,26 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M3 are done; gate G2 is green** (`qoq --check` clean, 103/103 tests, build
-> and `tsc --noEmit` clean). `cosmiconfig@9.0.2` is back as a runtime dependency.
+> **M0–M4 are done; gates G1–G3 are green** (`qoq --check` clean, 106/106 tests,
+> build and `tsc --noEmit` clean).
 >
-> **Next up: M4 — Vite plugin + build wiring**, gated by G3 on its own.
+> **Next up: M5 — Build ×2 & serve**, gated by G4. Most of what M5.1 needs is
+> already proven by hand — setting `REACT_COMPILER_ENABLED` and `--outDir` per pass
+> over `fixtures/demo-app` _is_ the two builds, so 5.1 is mostly turning that into a
+> programmatic `build()` from `vite` with per-pass failure attribution.
 >
-> Note for M4/M5: knip stays quiet only while every file is reachable from
-> `src/index.ts` or `src/cli.ts`. `profile.ts` now really does load config and run
-> the peer-dep preflight before throwing "not implemented", and `loadConfig` /
-> `resolveConfig` are exported from the barrel (`PRODUCT.md` documents `loadConfig`
-> as public API). `helpers/ports.ts` is currently reachable only through its own
-> test — `build/serve.ts` (M5.2) is its first production caller.
+> **Read D7 and the M4 detail section before touching the plugin** — the mechanism
+> the plan originally specified for 4.1 does not exist in `@vitejs/plugin-react` v6
+> and was replaced. The peer-dep helper's signature changed with it.
+>
+> Two things to keep in mind:
+>
+> - **Knip reachability.** Every file must be reachable from an entry
+>   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or the fixture's entries) or knip
+>   fails the gate. `helpers/ports.ts` is still reachable only through its own test
+>   — `build/serve.ts` (M5.2) is its first production caller.
+> - **`profile.ts`** already loads config and runs the peer-dep preflight before
+>   throwing "not implemented"; M5 slots the build stage in after that.
 
 ---
 
@@ -39,14 +48,15 @@ any session.**
 
 Settled at planning time — don't relitigate without a reason.
 
-| #   | Decision              | Choice                                                 | Why                                                                              |
-| --- | --------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| D1  | Vite plugin packaging | Subpath export `/vite` in this package                 | One repo, one release, no version skew between CLI and plugin                    |
-| D2  | Config validation     | Hand-rolled validator, no `zod`                        | Zero added runtime deps, precise error messages, matches `../structurelint`      |
-| D3  | HTML report charts    | Hand-rolled inline SVG, no `chart.js`/`uPlot`          | Genuinely self-contained report; bar charts don't need a library                 |
-| D4  | v1 metric scope       | Page-level only (paint, load, render count)            | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker |
-| D5  | Port allocation       | Ephemeral / dynamically allocated free ports           | Safe for parallel runs; resolves plan open question §10                          |
-| D6  | Multi-run aggregation | Median by default, `--aggregate=mean\|median\|trimmed` | Robust to outliers without discarding data silently; resolves §10                |
+| #   | Decision                  | Choice                                                                           | Why                                                                                     |
+| --- | ------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                           | One repo, one release, no version skew between CLI and plugin                           |
+| D2  | Config validation         | Hand-rolled validator, no `zod`                                                  | Zero added runtime deps, precise error messages, matches `../structurelint`             |
+| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                    | Genuinely self-contained report; bar charts don't need a library                        |
+| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                      | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker        |
+| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                     | Safe for parallel runs; resolves plan open question §10                                 |
+| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                           | Robust to outliers without discarding data silently; resolves §10                       |
+| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below |
 
 ---
 
@@ -63,7 +73,7 @@ src/
   config.ts              cosmiconfig discovery + defaults
   helpers/
     validate.ts          hand-rolled config schema validation
-    peer-deps.ts         playwright / babel-plugin-react-compiler checks
+    peer-deps.ts         playwright / compiler-chain resolution checks
     ports.ts             free-port allocation
     stats.ts             mean / median / trimmed aggregation
   build/
@@ -92,7 +102,7 @@ fixtures/
 | M1  | Types, format, CLI shell         | M    | Opus + Sonnet  | G1   | **done** |
 | M2  | Config load & validate           | M    | Sonnet         | G2   | **done** |
 | M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | **done** |
-| M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | todo     |
+| M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | **done** |
 | M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | todo     |
 | M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | todo     |
 | M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | todo     |
@@ -211,15 +221,45 @@ packages; port helper never returns the same port twice in a tight loop.
 
 ### M4 — Vite plugin + build wiring · M · G3
 
-| #   | Item                                                                                                                                                                                                                                     | Size | Owner  | Status |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 4.1 | `src/vite.ts` — `reactCompilerToggle({ enabled })`. Adds/omits `babel-plugin-react-compiler` in the React plugin's babel pipeline; `buildStart` check that the plugin is installed when `enabled`, else throw with install instructions. | M    | Sonnet | todo   |
-| 4.2 | `rollup.config.js` third output + `package.json` `exports['./vite']`; knip entry updated in `qoq.config.js`                                                                                                                              | S    | Haiku  | todo   |
-| 4.3 | `fixtures/demo-app/` — minimal React + Vite app with two routes and a component that re-renders more than it needs to (so the compiler has something to fix)                                                                             | M    | Haiku  | todo   |
+| #   | Item                                                                                                                                                                                                                                                                           | Size | Owner | Status |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ----- | ------ |
+| 4.1 | `src/vite.ts` — `async reactCompilerToggle(options)`. Returns `@rolldown/plugin-babel` carrying `reactCompilerPreset()` when enabled, a named no-op marker when not; asserts the peer chain **before** importing it, so a missing package reports the install command. Per D7. | M    | Opus  | done   |
+| 4.2 | `rollup.config.js` third output + `package.json` `exports['./vite']` + optional `peerDependencies`; knip entry updated in `qoq.config.js`                                                                                                                                      | S    | Opus  | done   |
+| 4.3 | `fixtures/demo-app/` — minimal React + Vite app with two routes and a component that re-renders more than it needs to (so the compiler has something to fix)                                                                                                                   | M    | Opus  | done   |
 
-**Acceptance:** building the fixture with `enabled: true` vs `false` yields
-observably different output bundles; `enabled: true` without the babel plugin
-installed fails the build with the install command.
+**Acceptance — both met, verified by hand (M5's integration tests automate them):**
+building the fixture with the toggle off vs. on gives 19 vs. 21 modules and
+492.85 kB vs. 496.43 kB, with `react/compiler-runtime` and the compiler's rewritten
+`ExpensiveList = (t0) => {` signature present only in the on-build; `enabled: true`
+against a root without the chain throws
+`npm i -D @vitejs/plugin-react @rolldown/plugin-babel @babel/core babel-plugin-react-compiler`.
+
+#### D7 — why the plan's original mechanism could not be built
+
+4.1 was specified as "adds/omits `babel-plugin-react-compiler` in the React
+plugin's babel pipeline". **That pipeline no longer exists.** `@vitejs/plugin-react`
+v6 transforms with oxc; its options are only `include` / `exclude` /
+`jsxImportSource` / `jsxRuntime` / `reactRefreshHost` — there is no `babel` option
+and no `api.reactBabel` hook to extend. The supported route is now its exported
+`reactCompilerPreset()` helper fed into `@rolldown/plugin-babel`.
+
+Consequences, all already applied:
+
+- The plugin is **async** — it dynamically imports two packages that belong to the
+  target project. Vite accepts a `Promise<PluginOption>` in `plugins`, so this
+  costs the consumer nothing.
+- The peer chain grew from one package to four, so `helpers/peer-deps.ts` gained
+  `COMPILER_PEER_DEPS` and both its functions take an explicit package list
+  (defaulting to the CLI's own `REQUIRED_PEER_DEPS` — existing callers unchanged).
+- The check runs at config time rather than in `buildStart` as the plan said:
+  it has to precede the dynamic import that would otherwise fail first with a bare
+  module-resolution error. Same message, sooner.
+- Every `peerDependencies` entry is marked **optional**, because npm 7+ auto-installs
+  non-optional peers — which would break the "never auto-install, fail fast with the
+  command" rule in `CLAUDE.md`.
+- **Supported stack is Vite 8 + `@vitejs/plugin-react` 6 only.** Supporting the v4
+  Babel pipeline as well would roughly double the plugin's surface; nobody asked for
+  it, so it is not built. Revisit only if a real consumer is on v4.
 
 ---
 
@@ -334,9 +374,21 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                       | Gate        | Stopped at |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus) | G3 **PASS** | M5.1       |
 | 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total  | G2 **PASS** | M4.1       |
 | 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below) | G1 **PASS** | M2.1       |
 | 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                       | —           | M1.1       |
+
+### Deviations during M4
+
+- **All three items went to Opus, not Sonnet/Haiku.** 4.1's mechanism turned out to
+  be unresolved (D7), which the delegation policy puts in Opus's column; 4.2 and 4.3
+  then depended directly on that decision — the `external` list, the optional
+  `peerDependencies`, and the fixture's plugin wiring all follow from it — so
+  briefing them out would have cost more than writing them.
+- **No `testing-gate` run**, per the gate policy: G3 is `qoq gate` only, because
+  plugin behaviour is covered by M5's integration tests. The peer-dep helper did
+  change, so its existing suite was extended by hand (3 new tests).
 
 ### Deviations during M2 + M3
 

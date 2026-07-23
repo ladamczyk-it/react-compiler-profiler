@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { assertPeerDeps, findMissingPeerDeps, REQUIRED_PEER_DEPS } from './peer-deps.ts';
+import {
+  assertPeerDeps,
+  COMPILER_PEER_DEPS,
+  findMissingPeerDeps,
+  REQUIRED_PEER_DEPS,
+} from './peer-deps.ts';
 
 let root: string;
 
@@ -56,6 +61,23 @@ describe('findMissingPeerDeps', () => {
 
     expect(findMissingPeerDeps(root)).toStrictEqual(['playwright']);
   });
+
+  it('checks an explicit package list instead of the default', () => {
+    installFake('playwright');
+
+    expect(findMissingPeerDeps(root, ['playwright'])).toStrictEqual([]);
+    expect(findMissingPeerDeps(root, ['nope'])).toStrictEqual(['nope']);
+  });
+
+  it('lists the Vite plugin chain the compiler build needs', () => {
+    expect([...COMPILER_PEER_DEPS]).toStrictEqual([
+      '@vitejs/plugin-react',
+      '@rolldown/plugin-babel',
+      '@babel/core',
+      'babel-plugin-react-compiler',
+    ]);
+    expect(findMissingPeerDeps(root, COMPILER_PEER_DEPS)).toStrictEqual([...COMPILER_PEER_DEPS]);
+  });
 });
 
 describe('assertPeerDeps', () => {
@@ -79,6 +101,14 @@ describe('assertPeerDeps', () => {
     expect(() => {
       assertPeerDeps(root);
     }).toThrow('npm i -D babel-plugin-react-compiler');
+  });
+
+  it('checks only the package list it is given', () => {
+    installFake('playwright');
+
+    expect(() => {
+      assertPeerDeps(root, ['playwright']);
+    }).not.toThrow();
   });
 
   it('never installs anything on the way out', () => {
