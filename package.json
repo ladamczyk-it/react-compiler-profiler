@@ -45,11 +45,12 @@
   "scripts": {
     "build": "rimraf ./bin ./lib && rollup -c rollup.bin.js --silent && rollup -c --silent && chmod +x ./bin/cli.js",
     "dev": "npm run build && node ./bin/cli.js",
-    "husky:pre-push": "run-s qoq:check test build",
+    "husky:pre-push": "run-s qoq:check test build smoke",
     "prepare": "husky",
     "publish:full": "run-s husky:pre-push publish:release",
     "publish:release": "npx --package semantic-release --package @semantic-release/changelog --package @semantic-release/git -y semantic-release",
     "qoq:check": "qoq --check",
+    "smoke": "node ./bin/cli.js --help",
     "qoq:fix": "qoq --fix",
     "sort:packages:json": "npx -y sort-package-json 'package.json'",
     "test": "vitest run",

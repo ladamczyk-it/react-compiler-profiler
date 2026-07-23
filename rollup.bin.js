@@ -25,7 +25,16 @@ const plugins = [
   terser(),
 ];
 
-const external = [...builtinModules, ...Object.keys(pkg.dependencies)];
+// Peer dependencies belong to the target project and must resolve from *its*
+// node_modules at runtime — `playwright` drives its browser and `vite` builds its
+// app. Bundling them would both break the bundle (their internals are not
+// statically resolvable) and silently profile with this package's copies instead
+// of the ones the project under test actually ships.
+const external = [
+  ...builtinModules,
+  ...Object.keys(pkg.dependencies),
+  ...Object.keys(pkg.peerDependencies),
+];
 
 export default {
   input,

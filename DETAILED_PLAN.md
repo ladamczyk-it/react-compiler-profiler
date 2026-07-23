@@ -506,6 +506,32 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 | 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS** | M2.1       |
 | 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —           | M1.1       |
 
+### Packaging defect found by running the built CLI (post-G7)
+
+**`bin/cli.js` did not run at all.** `rollup.bin.js` externalized only
+`dependencies`, so `vite` and `playwright` — both **peer** dependencies belonging
+to the target project — were bundled in. The result was a 4.5 MB binary across six
+chunks that died on startup with
+`ERR_MODULE_NOT_FOUND: chromium-bidi`. `rollup.config.js` had externalized
+`peerDependencies` since M0, with a comment explaining why; the bin config never
+got the same treatment. Fixed; the bundle is now a single 30 KB file.
+
+Nothing caught this because **nothing had ever executed the built binary** — the
+unit tests mock `profile()` and the end-to-end test imports the TypeScript source.
+There is now an `npm run smoke` (`node ./bin/cli.js --help`, which is enough to
+force module resolution of the whole import graph) wired into `husky:pre-push`
+after `build`.
+
+Verified by hand afterwards, against `fixtures/demo-app`:
+
+- a real run prints the per-scenario summary and coverage, and exits `1` because a
+  scenario was flagged;
+- from a directory with no peer dependencies installed, the preflight still wins
+  the race and prints `npm i -D playwright babel-plugin-react-compiler`, exit `2`.
+  (The static `import 'playwright'` in `runner.ts` does not pre-empt it: it
+  resolves from the profiler's own `node_modules`, which is where a peer dep lands
+  in a normal install.)
+
 ### Notes from G7
 
 - **Two ESLint errors came from M9's own code, both mine.** `coverage.ts` split
