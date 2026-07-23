@@ -7,26 +7,38 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M4 are done; gates G1–G3 are green** (`qoq --check` clean, 106/106 tests,
+> **M0–M5 are done; gates G1–G4 are green** (`qoq --check` clean, 133/133 tests,
 > build and `tsc --noEmit` clean).
 >
-> **Next up: M5 — Build ×2 & serve**, gated by G4. Most of what M5.1 needs is
-> already proven by hand — setting `REACT_COMPILER_ENABLED` and `--outDir` per pass
-> over `fixtures/demo-app` _is_ the two builds, so 5.1 is mostly turning that into a
-> programmatic `build()` from `vite` with per-pass failure attribution.
+> **Open question for the user — `src/helpers/ports.ts` is now dead weight.** M5.2
+> binds `:0` directly because pre-allocating a port and then binding it is a race,
+> so `getFreePort` has no production caller and only its own test keeps knip quiet.
+> Deleting it and its test is the tidy outcome; it was left in place because it is
+> already-gated M3 work and removing it is the user's call.
+>
+> **Next up: M6 — Playwright runner & metrics**, gated by G5. The riskiest
+> milestone: 6.2's render-count mechanism is Opus-owned and still unresolved, and it
+> must be recorded as **D8** once chosen. `playwright` is not installed yet — it is
+> a peer dep of the target project, and `REQUIRED_PEER_DEPS` already names it.
+>
+> A useful head start: `fixtures/demo-app` already exposes
+> `globalThis.__RENDER_COUNT__` (total) and `globalThis.__RENDER_LOG__` (per
+> component name), incremented in component bodies, with no `StrictMode` to
+> double-count. That is a fixture-side crutch, though — 6.2 still has to decide what
+> works for a **real** app that has no such counter.
 >
 > **Read D7 and the M4 detail section before touching the plugin** — the mechanism
 > the plan originally specified for 4.1 does not exist in `@vitejs/plugin-react` v6
-> and was replaced. The peer-dep helper's signature changed with it.
+> and was replaced.
 >
 > Two things to keep in mind:
 >
 > - **Knip reachability.** Every file must be reachable from an entry
 >   (`src/index.ts`, `src/cli.ts`, `src/vite.ts`, or the fixture's entries) or knip
->   fails the gate. `helpers/ports.ts` is still reachable only through its own test
->   — `build/serve.ts` (M5.2) is its first production caller.
-> - **`profile.ts`** already loads config and runs the peer-dep preflight before
->   throwing "not implemented"; M5 slots the build stage in after that.
+>   fails the gate — a test-only import counts.
+> - **`profile.ts`** still loads config and runs the peer-dep preflight, then throws
+>   "not implemented". `buildBoth` and `serve` exist but are **not wired into it
+>   yet** — that is M8.1's job, so they are currently reachable only via their tests.
 
 ---
 
@@ -103,7 +115,7 @@ fixtures/
 | M2  | Config load & validate           | M    | Sonnet         | G2   | **done** |
 | M3  | Preflight: peer deps & ports     | S    | Haiku          | G2   | **done** |
 | M4  | Vite plugin + build wiring       | M    | Sonnet + Haiku | G3   | **done** |
-| M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | todo     |
+| M5  | Build ×2 & serve                 | M    | Sonnet         | G4   | **done** |
 | M6  | Playwright runner & metrics      | L    | Opus + Sonnet  | G5   | todo     |
 | M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | todo     |
 | M8  | Orchestrator wiring              | M    | Opus           | G6   | todo     |
@@ -265,13 +277,28 @@ Consequences, all already applied:
 
 ### M5 — Build ×2 & serve · M · G4
 
-| #   | Item                                                                                                                                                                                                     | Size | Owner  | Status |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 5.1 | `src/build/build.ts` — invoke Vite programmatically twice, `REACT_COMPILER_ENABLED` + `outDir` per pass, into `dist/compiler-off` and `dist/compiler-on`. Surface build failures with which pass failed. | M    | Sonnet | todo   |
-| 5.2 | `src/build/serve.ts` — static file server over a built dir on an ephemeral port, SPA fallback to `index.html`, returns `{ baseUrl, close() }`                                                            | M    | Sonnet | todo   |
+| #   | Item                                                                                                                                                                                                             | Size | Owner  | Status |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------ |
+| 5.1 | `src/build/build.ts` — invoke Vite programmatically twice, `REACT_COMPILER_ENABLED` + `outDir` per pass, into `<outDir>/builds/compiler-off` and `…/compiler-on`. Surface build failures with which pass failed. | M    | Sonnet | done   |
+| 5.2 | `src/build/serve.ts` — static file server over a built dir on an ephemeral port, SPA fallback to `index.html`, returns `{ baseUrl, close() }`                                                                    | M    | Sonnet | done   |
 
-**Acceptance:** integration test builds `fixtures/demo-app` both ways and serves
-each; `fetch(baseUrl)` returns the app HTML; `close()` frees the port.
+**Acceptance — met.** `src/build/build.test.ts` and `serve.test.ts` build
+`fixtures/demo-app` both ways and serve the real output: `fetch(baseUrl)` returns
+the app HTML, the hashed entry bundle resolves, and `close()` frees the port
+(verified by re-binding it).
+
+#### Deviations from the item text
+
+- **Builds land under `<outDir>/builds/`, not `dist/`.** Writing to the app's own
+  `dist/` would clobber the consumer's build output, which contradicts "never
+  modifies your app source" in `PRODUCT.md`. Default is therefore
+  `.react-compiler-profiler/builds/compiler-{off,on}`, and a test asserts the
+  fixture's `dist/` is never created.
+- **`serve.ts` binds `:0` directly instead of calling `helpers/ports.ts`.**
+  Allocating a port, releasing it, and then binding it is a time-of-check race;
+  binding `:0` and reading the port back cannot race. This still satisfies D5
+  ("ephemeral / dynamically allocated"), but it leaves **`helpers/ports.ts` with no
+  production caller** — see the open question below.
 
 ---
 
@@ -374,10 +401,27 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                       | Gate        | Stopped at |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------- |
+| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                        | G4 **PASS** | M6.1       |
 | 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus) | G3 **PASS** | M5.1       |
 | 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total  | G2 **PASS** | M4.1       |
 | 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below) | G1 **PASS** | M2.1       |
 | 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                       | —           | M1.1       |
+
+### Defects found and fixed during G4
+
+Both in the returned `src/build/serve.ts`, caught in review rather than by tests:
+
+1. **The 500 handler could not respond.** `sendFile` wrote the `200` head _before_
+   `await readFile(...)`, so a read that failed mid-response hit the catch with
+   headers already sent — `writeHead(500)` would then throw `ERR_HTTP_HEADERS_SENT`
+   and the socket would hang. Reads now complete before any header is written, and
+   the handler checks `res.headersSent`.
+2. **A malformed percent-encoding crashed the handler.** `decodeURIComponent('%ZZ')`
+   throws; that surfaced as a 500 rather than a refusal. It now resolves to `null`
+   and gets the same `403` as any other unusable path.
+
+Also removed a `PASS_NAMES` map in `build.ts` that duplicated `BUILD_DIR_NAMES`
+value-for-value.
 
 ### Deviations during M4
 

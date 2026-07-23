@@ -153,6 +153,29 @@ export interface IBuildMeasurement {
   scenarios: IScenarioMeasurement[];
 }
 
+/* ── Building & serving ──────────────────────────────────────────────────── */
+
+/** One completed build pass and where it landed on disk. */
+export interface IBuildOutput {
+  variant: TBuildVariant;
+  /** Absolute path to the directory this pass was built into. */
+  outDir: string;
+}
+
+/** Both halves of the comparison, built and ready to serve. */
+export interface IBuildOutputs {
+  compilerOff: IBuildOutput;
+  compilerOn: IBuildOutput;
+}
+
+/** A running static server over one built directory. */
+export interface IStaticServer {
+  /** Origin the build is reachable at, no trailing slash — e.g. `http://127.0.0.1:41283`. */
+  baseUrl: string;
+  /** Stops the server and frees the port. Safe to call more than once. */
+  close: () => Promise<void>;
+}
+
 /* ── Diffing & reporting ─────────────────────────────────────────────────── */
 
 /**
