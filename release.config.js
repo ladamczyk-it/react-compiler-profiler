@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: ['./.env.local'] });
 
 export default {
-  branches: ['main'],
+  branches: ['master'],
   plugins: [
     [
       '@semantic-release/commit-analyzer',
