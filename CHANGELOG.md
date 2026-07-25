@@ -1,0 +1,17 @@
+# 1.0.0 (2026-07-25)
+
+
+### Bug Fixes
+
+* stop bundling peer dependencies into the CLI binary ([6cf23e1](https://github.com/ladamczyk-it/react-compiler-profiler/commit/6cf23e1d348edd095d907daf52eef67f5291eb6c))
+
+
+### Features
+
+* add config loading, validation and preflight helpers ([2d93bec](https://github.com/ladamczyk-it/react-compiler-profiler/commit/2d93bec96eb175cecc15e70f531b190223876dab))
+* add reactCompilerToggle Vite plugin and demo-app fixture ([925aa69](https://github.com/ladamczyk-it/react-compiler-profiler/commit/925aa69fe7fa9048335d6de16cb82de2cda560b2))
+* build both variants programmatically and serve them ([4620736](https://github.com/ladamczyk-it/react-compiler-profiler/commit/4620736f5509528cca01d5c164448756b37eef14))
+* playwright runner and page-level metric capture ([3c60297](https://github.com/ladamczyk-it/react-compiler-profiler/commit/3c60297bec263e065efc76d7a8c94b4addd69f31))
+* scenario coverage and the self-contained HTML report ([1bcf04b](https://github.com/ladamczyk-it/react-compiler-profiler/commit/1bcf04b897d5ea46bfd2f28737440fecd609dd04))
+* stats, diff, report.json and the end-to-end orchestrator ([bd58337](https://github.com/ladamczyk-it/react-compiler-profiler/commit/bd58337f5d6d4d8417e2ce7bf5f87dec1c15cf9f))
+* variance warnings and peer dependency version checks ([bfa1334](https://github.com/ladamczyk-it/react-compiler-profiler/commit/bfa1334ecd268b3b72571b50d28637b9a6d2b8ce))

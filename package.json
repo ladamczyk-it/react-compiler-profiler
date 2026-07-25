@@ -1,6 +1,6 @@
 {
   "name": "@ladamczyk/react-compiler-profiler",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Empirically measure whether React Compiler is helping your app — build it with and without the compiler, replay the same Playwright scenarios against both, and report the difference in render counts and paint/load timings.",
   "keywords": [
     "cli",
