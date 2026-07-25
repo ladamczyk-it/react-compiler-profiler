@@ -7,27 +7,41 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M11 are done; gates G1–G8 are green** (`qoq --check` clean, 278/278 tests,
-> `tsc --noEmit` clean, build + `npm run smoke` pass). **v1 is feature- AND
-> docs-complete.** The only step left before a first release is **publishing**.
+> **v1.0.0 is published.** M0–M11 done, gates G1–G8 green, and the release shipped
+> on 2026-07-25: `@ladamczyk/react-compiler-profiler@1.0.0` on npm, tag `v1.0.0`
+> and a GitHub release on `master`. The pre-push gate ran clean on the release
+> commit (`qoq --check`, 293/293 tests, build, `npm run smoke`).
 >
 > **Two preflight fixes landed after G8** (see M3 § Post-v1 amendment): `vite` is now
 > in `REQUIRED_PEER_DEPS`, and the preflight version-checks every peer against
-> `PEER_DEP_RANGES`. **293/293 green**, gate clean. One loose end:
-> `package-lock.json` still records `@rolldown/plugin-babel: ^0` where `package.json`
-> says `^0.2.0` — an `npm install` away from consistent, worth doing before the
-> release commit.
+> `PEER_DEP_RANGES`. The `@rolldown/plugin-babel` lockfile drift noted last session
+> is **resolved** — `package.json` and `package-lock.json` both pin `0.2.3`.
 >
 > **Browsers: `npm run playwright:install`** — `chromium-headless-shell` only, since
 > `runner.ts` calls a bare `chromium.launch()`. Plain `npx playwright install` pulls
 > four more packages nothing launches. Without the shell, the `runner`, `metrics` and
 > `profile` suites fail at launch.
 >
-> **Next up: v1 release.** `npm run publish:full` runs `husky:pre-push`
-> (`qoq:check` → `test` → `build` → `smoke`) then semantic-release. Version is still
-> `0.0.0` on purpose — semantic-release derives it from the conventional-commit
-> history at publish time; don't hand-bump it. Confirm the user wants to publish
-> before running it (it pushes tags and a GitHub release).
+> **Releasing (for the next one).** `npm run publish:full` runs `husky:pre-push`
+> (`qoq:check` → `test` → `build` → `smoke`) then semantic-release. Never hand-bump
+> the version — semantic-release derives it from the conventional-commit history and
+> commits the bump itself. Confirm with the user before running it: it publishes to
+> npm, pushes tags and cuts a GitHub release. Three things the 1.0.0 run turned up:
+>
+> - `release.config.js` is now `branches: ['master']`. It said `main`, which no
+>   branch here has ever been named, so semantic-release refused to run.
+> - It needs `GITHUB_TOKEN` in `.env.local` (gitignored, template in
+>   `.env.local.dist`); `release.config.js` loads it via dotenv. Without it
+>   `@semantic-release/github` fails verifyConditions and aborts **before** npm
+>   publish. The npm token lives in `.npmrc`.
+> - **Run `--dry-run` first.** It prints the resolved version and the release notes.
+>   Watch the notes for bogus issue links: conventional-changelog reads `GH-` as an
+>   issue prefix anywhere in the body, so a word like `high-variance` parses as
+>   `hi` + `gh-variance` and renders as `closes hi#variance`. Caught and reworded
+>   before 1.0.0; avoid hyphenated words ending in `gh-` in commit bodies.
+> - After publishing, npm's per-version endpoint serves immediately while the
+>   aggregated packument can 404 for a while — `npm view` failing right after a
+>   successful publish is CDN lag, not a failed release.
 >
 > **Review status.** The user reviewed the tool live this session against the demo
 > fixture and **approved the `flagged` = either-direction exit-code semantics** (they
@@ -86,7 +100,7 @@ and none is settled by their being shipped.
 | ~~**`flagged` = meaningful change in _either_ direction**, so a large improvement exits `1`~~ — **APPROVED by user 2026-07-25**, live against the demo (they saw −20% renders exit `1` and accepted it). Now documented in README/AGENTS exit-code sections | `report/diff.ts`, § M7 semantics | — (settled)                                                                                                                       |
 | **D9 — coverage denominator by source scan**                                                                                                                                                                                                                | `report/coverage.ts`             | Self-contained; nothing else reads how the set was derived                                                                        |
 | **D8 — render counting via a stub DevTools hook**                                                                                                                                                                                                           | `run/metrics.ts`                 | Deep. Cross-checked against the fixture's own counters, which agree exactly, but it is the most React-version-sensitive code here |
-| **`helpers/ports.ts` deleted**, and `components: string[]` added as a **required** field on the exported `IScenarioMeasurement`                                                                                                                             | `types.ts`, `run/runner.ts`      | Restore from git; the field is additive and unreleased                                                                            |
+| **`helpers/ports.ts` deleted**, and `components: string[]` added as a **required** field on the exported `IScenarioMeasurement`                                                                                                                             | `types.ts`, `run/runner.ts`      | Restore from git — but the field shipped in 1.0.0, so removing it is now a breaking change on a public type                       |
 
 Suggested reading order, by risk: `run/metrics.ts` → `report/coverage.ts` →
 `report/diff.ts` flagging + the `passed` line in `profile.ts` → `report/html.ts`
@@ -583,6 +597,7 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                                                                                                                                                                                     | Gate                                                                                                                       | Stopped at |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 2026-07-25 | **v1.0.0 released** — committed the variance + preflight work, pointed `release.config.js` at `master` (it named `main`), reworded a commit body whose `high-variance` parsed as a `GH-` issue ref, dry-ran, then `publish:full`: npm, tag `v1.0.0`, GitHub release                         | pre-push **PASS** (`qoq --check`, 293/293, build, smoke)                                                                   | Post-v1    |
 | 2026-07-25 | Preflight hardening — `vite` added to `REQUIRED_PEER_DEPS` (`build.ts` imports it at module scope), plus `PEER_DEP_RANGES` + `findUnsupportedPeerDeps` so optional peers get a version check npm never runs; README/AGENTS updated; 15 new tests, 293 total                                 | `qoq --check` + `tsc` clean; Playwright browsers not installed locally, so `runner`/`metrics`/`profile` suites did not run | v1 release |
 | 2026-07-25 | **M10 + M11** — variance warnings (`stats.coefficientOfVariation`, `report/variance.ts`, `warnings` on the result), aggregate-changes-numbers test, README/AGENTS/CLAUDE/package docs; 20 new tests, 278 total. User approved flagged-semantics live. `.react-compiler-profiler` gitignored | G8 **PASS**                                                                                                                | v1 release |
 | 2026-07-23 | Packaging fix — `rollup.bin.js` bundled peer deps, so `bin/cli.js` had never run; `npm run smoke` added to `husky:pre-push`                                                                                                                                                                 | build **PASS**                                                                                                             | M10.1      |
