@@ -65,6 +65,31 @@ export const trimmedMean = (values: readonly number[]): number => {
 };
 
 /**
+ * Coefficient of variation — the sample standard deviation (Bessel-corrected,
+ * `n − 1`) over the mean, as a unitless ratio where `0.2` means 20%. Being
+ * scale-free is the point: render counts and millisecond timings can be judged
+ * noisy against one threshold. Returns `0` when there is nothing to estimate —
+ * fewer than two values (a lone sample has no spread), or a mean of `0` (all-zero
+ * runs have no spread, and any spread around a zero mean has no honest ratio).
+ * Never mutates the input.
+ */
+export const coefficientOfVariation = (values: readonly number[]): number => {
+  if (values.length < 2) {
+    return 0;
+  }
+
+  const avg = mean(values);
+
+  if (avg === 0) {
+    return 0;
+  }
+
+  const variance = values.reduce((acc, val) => acc + (val - avg) ** 2, 0) / (values.length - 1);
+
+  return Math.sqrt(variance) / Math.abs(avg);
+};
+
+/**
  * Dispatches to the appropriate aggregation strategy based on the given
  * `strategy`. Throws if the array is empty. Adding a new member to `TAggregate`
  * will cause a compile error here (the `never` check) rather than silently

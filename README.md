@@ -1,20 +1,207 @@
 # @ladamczyk/react-compiler-profiler
 
-Placeholder scaffold — implementation pending. The build, lint, test, and release tooling is wired up; the actual feature (profiling React Compiler optimizations) has not been written yet.
+Empirically measure whether [React Compiler](https://react.dev/learn/react-compiler)
+is actually helping your app — instead of enabling it and hoping.
 
-## Commands
+It builds your app **twice** (compiler on, compiler off), replays the **same**
+Playwright scenarios against both, and reports the difference in render counts and
+paint/load timings per scenario — plus which components your scenarios never touched.
 
-```bash
-npm run build          # compile src/ → bin/ + lib/
-npm run dev            # build then run the CLI directly
-npm test               # run the vitest suite
-npm run qoq:check      # lint + format check (ESLint, Prettier, knip, jscpd)
-npm run qoq:fix        # auto-fix lint and formatting issues
+```
+✔ dashboard-tick: renders -20.0%, paint -4ms
+· settings: renders +0.0%, paint +0ms
+
+Coverage: 4/4 components measured.
+1 scenario(s) flagged.
 ```
 
-## Package shape
+## Install
 
-- `src/cli.ts` → `bin/cli.js` — CLI entry point.
-- `src/index.ts` → `lib/index.mjs` + `lib/index.cjs` + `lib/src/*.d.ts` — JavaScript API entry point.
+```bash
+npm i -D @ladamczyk/react-compiler-profiler
+```
 
-See `CLAUDE.md` for development guidance.
+The tool resolves a few packages **from your project** rather than bundling them, so
+it always profiles against your app's own versions. Preflight fails fast with the
+exact install command if any is missing or sits outside its supported range —
+nothing is ever auto-installed:
+
+```bash
+# needed to build and run scenarios:
+npm i -D vite@"^8" playwright@"^1" babel-plugin-react-compiler@"^1"
+# needed by the Vite plugin to toggle the compiler on:
+npm i -D @vitejs/plugin-react@"^6" @rolldown/plugin-babel@"^0.2.0" @babel/core@"^7.29.0"
+```
+
+They are declared as **optional** peer dependencies so npm never installs them
+behind your back — which also means npm never checks their versions, so the
+preflight does it instead.
+
+Scenarios replay in **headless Chromium**, so Playwright needs its browser binary
+once. Only the headless shell is used — skip the other four downloads:
+
+```bash
+npx playwright install chromium-headless-shell
+```
+
+## Quickstart
+
+**1. Add the toggle plugin to your Vite config**, after `react()`:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { reactCompilerToggle } from '@ladamczyk/react-compiler-profiler/vite';
+
+export default defineConfig({
+  plugins: [react(), reactCompilerToggle()],
+});
+```
+
+`reactCompilerToggle()` reads the `REACT_COMPILER_ENABLED` env var the profiler sets
+per build pass, so this one unchanged config produces **both** halves of the
+comparison. On the compiler-off pass it is a named no-op that still shows up in
+Vite's plugin list — so "was the toggle actually wired in?" stays answerable.
+
+**2. Write a `profiler.config.ts`** at your project root (`.ts`, `.js`, `.mjs`, or
+`.cjs` — auto-discovered):
+
+```ts
+export default {
+  scenarios: [
+    {
+      name: 'dashboard-tick',
+      route: '#/dashboard',
+      steps: [{ action: 'click', selector: '[data-testid="tick-button"]' }],
+    },
+  ],
+};
+```
+
+**3. Run it:**
+
+```bash
+npx react-compiler-profiler
+```
+
+## Config reference
+
+| Field        | Type                              | Default                                                       | Meaning                                                 |
+| ------------ | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
+| `scenarios`  | `IScenario[]` (**required**)      | —                                                             | The flows to profile. At least one.                     |
+| `thresholds` | `Partial<IThresholds>`            | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.          |
+| `cooldown`   | `Partial<ICooldown>`              | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions. |
+| `runs`       | `number`                          | `3`                                                           | Repetitions per build, collapsed by `aggregate`.        |
+| `aggregate`  | `'mean' \| 'median' \| 'trimmed'` | `'median'`                                                    | How repetitions are collapsed into one number.          |
+| `outDir`     | `string`                          | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.      |
+| `root`       | `string`                          | cwd                                                           | Vite root of the app under test, if not the cwd.        |
+
+Each scenario has a `name`, a `route`, and ordered `steps`. There is **no custom
+DSL** — the five step actions each map to one literal Playwright call:
+
+| action   | maps to                                                                |
+| -------- | ---------------------------------------------------------------------- |
+| `goto`   | `page.goto(url)`                                                       |
+| `click`  | `page.click(selector)`                                                 |
+| `fill`   | `page.fill(selector, value)`                                           |
+| `select` | `page.selectOption(sel, value)`                                        |
+| `wait`   | `page.waitForSelector(sel)` (or `waitForLoadState()` with no selector) |
+
+## CLI options
+
+```
+react-compiler-profiler [options]
+
+  --runs <n>              Repetitions per build (default 3)
+  --aggregate <strategy>  How repetitions are collapsed: mean | median | trimmed (default median)
+  --out <dir>             Directory to write report.json and report.html to
+  --json                  Output the machine-readable report on stdout
+  -h, --help              Show help
+```
+
+CLI flags override the config file.
+
+## Exit codes
+
+| Code | Meaning                                                                              |
+| ---- | ------------------------------------------------------------------------------------ |
+| `0`  | No scenario crossed a threshold and none failed.                                     |
+| `1`  | At least one scenario **crossed a threshold** — in **either direction** — or failed. |
+| `2`  | Usage or config error (bad flag, invalid or missing `profiler.config`).              |
+
+> **A large improvement flags too.** A "flagged" scenario means the compiler made a
+> _meaningful_ difference, good or bad — so a big win exits `1`, same as a
+> regression. The point is to draw your eye to what moved, not to pass/fail a build.
+> The human output colours improvements green (`✔`) and regressions red (`✖`); read
+> the direction there, not the exit code alone.
+
+## Browsing the results
+
+Every run writes two files into `outDir` (default `.react-compiler-profiler/`):
+
+- **`report.html`** — a single **self-contained** file: inline CSS, hand-rolled
+  inline-SVG charts, the raw report embedded as JSON. No server, no assets, no vendor
+  JS, no network. Just open it:
+
+  ```bash
+  xdg-open .react-compiler-profiler/report.html   # or double-click it
+  ```
+
+  You can move or email that one file and it renders identically from `file://`.
+
+- **`report.json`** — the source of truth, for tooling and LLMs. Per scenario: both
+  builds' metrics, the delta, and whether it flagged. Plus a `coverage` block naming
+  the components your scenarios exercised and the ones they never rendered.
+
+## Interpreting results — this is a local tool, not a CI gate
+
+Timing metrics are only as stable as the machine producing them. Treat this as a
+**local, on-demand** tool run on a quiet machine — **not** a CI performance gate,
+where shared runners violate the determinism this depends on.
+
+For trustworthy numbers:
+
+- Run on an **idle machine** — close other heavy apps; disconnect from power-saving
+  throttling if you can.
+- Keep the default **cooldowns** (or raise them). They let the machine settle so the
+  two builds face comparable conditions.
+- **Render counts are deterministic and exact** — the core signal. Paint/load timings
+  are inherently noisier; the aggregation (`median` by default) exists to blunt that.
+- **More `--runs` means a steadier verdict.** The default of `3` keeps a run quick but
+  makes the variance estimate itself coarse — enough to catch a wildly unstable
+  scenario, not to certify a stable one. Bump `--runs` when a number looks marginal.
+
+When a scenario's run-to-run spread is high enough to make its verdict unreliable,
+the tool prints an **advisory** ⚠ warning naming that scenario. It is advisory only:
+it never changes the pass/fail verdict or the exit code — a noisy machine is a fact
+about the run, not a finding about the compiler.
+
+## Programmatic API
+
+```ts
+import { profile, format } from '@ladamczyk/react-compiler-profiler';
+
+const result = await profile({ runs: 5, aggregate: 'trimmed' });
+// result.passed  · result.report  · result.outDir  · result.warnings
+console.log(format(result)); // the same string the CLI prints
+```
+
+`profile()` returns a structured result and **never prints or exits** — rendering is
+`format()`'s job, exit codes are the CLI's.
+
+## Development
+
+> **Note:** this project was "vibe coded" — designed and implemented in
+> collaboration with [Claude Code](https://claude.com/claude-code), Anthropic's
+> agentic CLI. The whole codebase, tests, and docs were produced that way.
+
+See [`CLAUDE.md`](./CLAUDE.md) for architecture and conventions, and
+[`PRODUCT.md`](./PRODUCT.md) for what the tool does and why.
+
+```bash
+npm run build          # src/ → bin/ + lib/
+npm run dev            # build then run the CLI
+npm test               # vitest run
+npm run qoq:check      # ESLint + Prettier + knip + jscpd
+```

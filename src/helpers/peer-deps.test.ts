@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +8,8 @@ import {
   assertPeerDeps,
   COMPILER_PEER_DEPS,
   findMissingPeerDeps,
+  findUnsupportedPeerDeps,
+  PEER_DEP_RANGES,
   REQUIRED_PEER_DEPS,
 } from './peer-deps.ts';
 
@@ -23,35 +25,53 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+/** The lowest version `name`'s declared range accepts, so fakes pass unnoticed. */
+const supportedVersion = (name: string): string => {
+  const [comparator = '^1'] = (PEER_DEP_RANGES[name] ?? '^1').split('||');
+  const [major = '1', minor = '0', patch = '0'] = comparator.trim().replace('^', '').split('.');
+
+  return `${major}.${minor}.${patch}`;
+};
+
 /** Installs a resolvable stand-in for `name` into the fixture's node_modules. */
-const installFake = (name: string): void => {
+const installFake = (name: string, version = supportedVersion(name)): void => {
   const dir = join(root, 'node_modules', name);
 
   mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, 'package.json'),
-    JSON.stringify({ name, version: '1.0.0', main: 'index.js' })
-  );
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version, main: 'index.js' }));
   writeFileSync(join(dir, 'index.js'), 'module.exports = {};');
 };
 
+/** Installs every package in `names` at a version its range accepts. */
+const installAll = (names: readonly string[]): void => {
+  names.forEach((name) => {
+    installFake(name);
+  });
+};
+
 describe('findMissingPeerDeps', () => {
-  it('requires playwright and babel-plugin-react-compiler', () => {
-    expect([...REQUIRED_PEER_DEPS]).toStrictEqual(['playwright', 'babel-plugin-react-compiler']);
+  it('requires vite, playwright and babel-plugin-react-compiler', () => {
+    // `build.ts` imports vite at module scope, so leaving it out of the preflight
+    // traded this check's message for a bare ERR_MODULE_NOT_FOUND mid-build.
+    expect([...REQUIRED_PEER_DEPS]).toStrictEqual([
+      'vite',
+      'playwright',
+      'babel-plugin-react-compiler',
+    ]);
   });
 
   it('reports every package as missing when node_modules is empty', () => {
     expect(findMissingPeerDeps(root)).toStrictEqual([...REQUIRED_PEER_DEPS]);
   });
 
-  it('reports nothing when both packages resolve from the target project', () => {
-    REQUIRED_PEER_DEPS.forEach(installFake);
+  it('reports nothing when every package resolves from the target project', () => {
+    installAll(REQUIRED_PEER_DEPS);
 
     expect(findMissingPeerDeps(root)).toStrictEqual([]);
   });
 
   it.each([...REQUIRED_PEER_DEPS])('reports only %s when it alone is absent', (absent) => {
-    REQUIRED_PEER_DEPS.filter((name) => name !== absent).forEach(installFake);
+    installAll(REQUIRED_PEER_DEPS.filter((name) => name !== absent));
 
     expect(findMissingPeerDeps(root)).toStrictEqual([absent]);
   });
@@ -59,7 +79,7 @@ describe('findMissingPeerDeps', () => {
   it('preserves the declared order regardless of install order', () => {
     installFake('babel-plugin-react-compiler');
 
-    expect(findMissingPeerDeps(root)).toStrictEqual(['playwright']);
+    expect(findMissingPeerDeps(root)).toStrictEqual(['vite', 'playwright']);
   });
 
   it('checks an explicit package list instead of the default', () => {
@@ -80,9 +100,100 @@ describe('findMissingPeerDeps', () => {
   });
 });
 
+describe('findUnsupportedPeerDeps', () => {
+  it('accepts a version inside the declared range', () => {
+    installAll(REQUIRED_PEER_DEPS);
+
+    expect(findUnsupportedPeerDeps(root)).toStrictEqual([]);
+  });
+
+  it('reports a major below the range', () => {
+    installAll(REQUIRED_PEER_DEPS);
+    installFake('vite', '7.1.2');
+
+    expect(findUnsupportedPeerDeps(root)).toStrictEqual([
+      { installed: '7.1.2', name: 'vite', range: '^8' },
+    ]);
+  });
+
+  it('reports a major above the range', () => {
+    installFake('playwright', '2.0.0');
+
+    expect(findUnsupportedPeerDeps(root, ['playwright'])).toStrictEqual([
+      { installed: '2.0.0', name: 'playwright', range: '^1' },
+    ]);
+  });
+
+  it('honours the minor floor inside an accepted major', () => {
+    installFake('@babel/core', '7.28.9');
+
+    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([
+      { installed: '7.28.9', name: '@babel/core', range: '^7.29.0 || ^8.0.0' },
+    ]);
+
+    installFake('@babel/core', '7.29.0');
+
+    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([]);
+  });
+
+  it('accepts either alternative of a two-comparator range', () => {
+    installFake('@babel/core', '8.4.1');
+
+    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([]);
+  });
+
+  it('holds the minor fixed on a 0.x range, as npm does', () => {
+    installFake('@rolldown/plugin-babel', '0.2.9');
+
+    expect(findUnsupportedPeerDeps(root, ['@rolldown/plugin-babel'])).toStrictEqual([]);
+
+    installFake('@rolldown/plugin-babel', '0.3.0');
+
+    expect(findUnsupportedPeerDeps(root, ['@rolldown/plugin-babel'])).toStrictEqual([
+      { installed: '0.3.0', name: '@rolldown/plugin-babel', range: '^0.2.0' },
+    ]);
+  });
+
+  it('compares a prerelease by its release components', () => {
+    installFake('vite', '8.0.0-beta.3');
+
+    expect(findUnsupportedPeerDeps(root, ['vite'])).toStrictEqual([]);
+  });
+
+  it('stays silent about a package that is missing entirely', () => {
+    expect(findUnsupportedPeerDeps(root)).toStrictEqual([]);
+  });
+
+  it('stays silent about a package with no declared range', () => {
+    installFake('nope', '99.0.0');
+
+    expect(findUnsupportedPeerDeps(root, ['nope'])).toStrictEqual([]);
+  });
+
+  it('stays silent about a version it cannot parse', () => {
+    installFake('vite', 'workspace:*');
+
+    expect(findUnsupportedPeerDeps(root, ['vite'])).toStrictEqual([]);
+  });
+
+  it('covers every package both preflight lists check', () => {
+    [...REQUIRED_PEER_DEPS, ...COMPILER_PEER_DEPS].forEach((name) => {
+      expect(PEER_DEP_RANGES[name]).toBeDefined();
+    });
+  });
+
+  it('declares the same ranges as package.json, so the two cannot drift', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')
+    ) as { peerDependencies: Record<string, string> };
+
+    expect(PEER_DEP_RANGES).toStrictEqual(manifest.peerDependencies);
+  });
+});
+
 describe('assertPeerDeps', () => {
-  it('returns without throwing when everything resolves', () => {
-    REQUIRED_PEER_DEPS.forEach(installFake);
+  it('returns without throwing when everything resolves at a supported version', () => {
+    installAll(REQUIRED_PEER_DEPS);
 
     expect(() => {
       assertPeerDeps(root);
@@ -92,15 +203,45 @@ describe('assertPeerDeps', () => {
   it('names every missing package and the exact install command', () => {
     expect(() => {
       assertPeerDeps(root);
-    }).toThrow('npm i -D playwright babel-plugin-react-compiler');
+    }).toThrow('npm i -D vite playwright babel-plugin-react-compiler');
   });
 
   it('names only the package that is actually missing', () => {
-    installFake('playwright');
+    installAll(['vite', 'playwright']);
 
     expect(() => {
       assertPeerDeps(root);
     }).toThrow('npm i -D babel-plugin-react-compiler');
+  });
+
+  it('names the unsupported version and the range it has to satisfy', () => {
+    installAll(REQUIRED_PEER_DEPS);
+    installFake('vite', '7.1.2');
+
+    expect(() => {
+      assertPeerDeps(root);
+    }).toThrow('Unsupported peer dependency versions: vite 7.1.2 (needs ^8).');
+    expect(() => {
+      assertPeerDeps(root);
+    }).toThrow('npm i -D vite@"^8"');
+  });
+
+  it('reports a missing package and an unsupported one in the same throw', () => {
+    installFake('vite', '7.1.2');
+    installFake('playwright');
+
+    const message = (): string => {
+      try {
+        assertPeerDeps(root);
+      } catch (error) {
+        return (error as Error).message;
+      }
+
+      return '';
+    };
+
+    expect(message()).toContain('Missing required peer dependencies: babel-plugin-react-compiler');
+    expect(message()).toContain('Unsupported peer dependency versions: vite 7.1.2');
   });
 
   it('checks only the package list it is given', () => {

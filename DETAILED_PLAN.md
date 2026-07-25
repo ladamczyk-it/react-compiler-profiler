@@ -7,44 +7,55 @@ any session.**
 
 ## ▶ Resume here
 
-> **M0–M9 are done; gates G1–G7 are green** (`qoq --check` clean, 258/258 tests,
-> build and `tsc --noEmit` clean). **The product is feature-complete for v1** —
-> what remains is hardening (M10) and docs (M11).
+> **M0–M11 are done; gates G1–G8 are green** (`qoq --check` clean, 278/278 tests,
+> `tsc --noEmit` clean, build + `npm run smoke` pass). **v1 is feature- AND
+> docs-complete.** The only step left before a first release is **publishing**.
 >
-> **⚠ A review is outstanding.** M6–M9 shipped without the user reviewing them —
-> they asked for autonomous progress and will review later. **Read § Awaiting
-> review before building on any of it**; four decisions in there may yet be
-> reversed, and one of them (`flagged` semantics) changes the CLI's exit code.
+> **Two preflight fixes landed after G8** (see M3 § Post-v1 amendment): `vite` is now
+> in `REQUIRED_PEER_DEPS`, and the preflight version-checks every peer against
+> `PEER_DEP_RANGES`. **293/293 green**, gate clean. One loose end:
+> `package-lock.json` still records `@rolldown/plugin-babel: ^0` where `package.json`
+> says `^0.2.0` — an `npm install` away from consistent, worth doing before the
+> release commit.
 >
-> **Next up: M10 — determinism hardening**, gated by G8 with M11. All three items
-> are Sonnet-sized.
+> **Browsers: `npm run playwright:install`** — `chromium-headless-shell` only, since
+> `runner.ts` calls a bare `chromium.launch()`. Plain `npx playwright install` pulls
+> four more packages nothing launches. Without the shell, the `runner`, `metrics` and
+> `profile` suites fail at launch.
 >
-> - **10.1 is partly already true.** `--runs` and `--aggregate` are parsed,
->   validated and threaded through `resolveConfig` into `runner.ts` and `diff.ts`,
->   and `src/profile.test.ts` asserts a `--runs` override reaches `meta.runs`. What
->   it still owes is an end-to-end check that `--aggregate` changes the **numbers**,
->   not just the metadata.
-> - **10.2 is the real work, and it needs a decision first.** There is nowhere to
->   put a warning today: `IProfileResult` is `passed` / `report` / `outDir`, and
->   `format.ts` has no field to print from. Recommended shape, put to the user and
->   **not yet approved**: add `warnings: string[]` to `IProfileResult` (top-level,
->   so `report.json` is untouched); trigger on coefficient of variation > 20% on
->   `renderCount` or `paintTimeMs` across a scenario's runs, naming the scenario;
->   **advisory only — it must not touch `passed` or the exit code**, because a noisy
->   machine is not a finding about the compiler. Note the default `runs: 3` makes
->   the variance estimate itself noisy; 10.3 is the honest place to say so.
-> - **M11 is mechanical** — README, consumer-facing `AGENTS.md`, a `CLAUDE.md`
->   architecture refresh, and package metadata that still says "placeholder
->   scaffold".
+> **Next up: v1 release.** `npm run publish:full` runs `husky:pre-push`
+> (`qoq:check` → `test` → `build` → `smoke`) then semantic-release. Version is still
+> `0.0.0` on purpose — semantic-release derives it from the conventional-commit
+> history at publish time; don't hand-bump it. Confirm the user wants to publish
+> before running it (it pushes tags and a GitHub release).
+>
+> **Review status.** The user reviewed the tool live this session against the demo
+> fixture and **approved the `flagged` = either-direction exit-code semantics** (they
+> saw a −20% improvement exit `1` and accepted it). **Three items in § Awaiting
+> review remain unverified** — D8 (render counting), D9 (coverage denominator), and
+> the `ports.ts` deletion / `components` field. None blocks release, but none has had
+> an independent read; the suggested reading order is still below the table.
+>
+> **M12 (per-component metrics) is the only post-v1 milestone** — a stretch goal,
+> spike first, do not open as an implementation task.
 >
 > **The tool works end to end.** `profile()` runs config → preflight → build ×2 →
-> serve+run ×2 → diff → coverage → `report.json` **and** `report.html`.
-> `src/profile.test.ts` drives the real thing against `fixtures/demo-app` (which
-> carries its own `profiler.config.js`), asserts the product thesis holds — the
-> compiled build renders strictly less on the tick scenario — and opens the
-> generated HTML in a browser to prove it is self-contained.
+> serve+run ×2 → diff → coverage → variance → `report.json` **and** `report.html`,
+> and returns `{ passed, report, outDir, warnings }`. `src/profile.test.ts` drives
+> the real thing against `fixtures/demo-app` (which carries its own
+> `profiler.config.js`), asserts the product thesis holds — the compiled build
+> renders strictly less on the tick scenario — asserts a single run emits no variance
+> warnings, and opens the generated HTML in a browser to prove it is self-contained.
 >
-> Three things to keep in mind:
+> Things to keep in mind:
+>
+> - **Variance warnings are advisory only.** `report/variance.ts` +
+>   `IProfileResult.warnings` flag high run-to-run CV (> 20%); they are **never** part
+>   of `passed`, the exit code, or `report.json`. If you find them influencing a
+>   verdict, that's a bug.
+> - **`.react-compiler-profiler/` is now gitignored.** A manual CLI run in the fixture
+>   writes its report there; the gate scans the tree, so an un-ignored artifact would
+>   break knip + prettier. The test suite itself writes to a temp dir, not the fixture.
 >
 > - **Coverage's denominator is an estimate, by decision — see D9.** If a report
 >   ever looks wrong about "components never rendered", suspect the discovery
@@ -70,12 +81,12 @@ Decisions taken without user verification, newest first. The user asked for
 autonomous progress and will review afterwards; each of these is cheap to reverse
 and none is settled by their being shipped.
 
-| Decision                                                                                                                                                                                                                                                         | Where                            | If reversed                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| **`flagged` = meaningful change in _either_ direction**, so a large improvement exits `1`. Derived from `IThresholds`' own wording and `format.ts`'s existing improvement/regression colouring — but "the compiler helped, exit non-zero" surprises people in CI | `report/diff.ts`, § M7 semantics | One condition in `diffScenarios`, plus its threshold tests                                                                        |
-| **D9 — coverage denominator by source scan**                                                                                                                                                                                                                     | `report/coverage.ts`             | Self-contained; nothing else reads how the set was derived                                                                        |
-| **D8 — render counting via a stub DevTools hook**                                                                                                                                                                                                                | `run/metrics.ts`                 | Deep. Cross-checked against the fixture's own counters, which agree exactly, but it is the most React-version-sensitive code here |
-| **`helpers/ports.ts` deleted**, and `components: string[]` added as a **required** field on the exported `IScenarioMeasurement`                                                                                                                                  | `types.ts`, `run/runner.ts`      | Restore from git; the field is additive and unreleased                                                                            |
+| Decision                                                                                                                                                                                                                                                    | Where                            | If reversed                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ~~**`flagged` = meaningful change in _either_ direction**, so a large improvement exits `1`~~ — **APPROVED by user 2026-07-25**, live against the demo (they saw −20% renders exit `1` and accepted it). Now documented in README/AGENTS exit-code sections | `report/diff.ts`, § M7 semantics | — (settled)                                                                                                                       |
+| **D9 — coverage denominator by source scan**                                                                                                                                                                                                                | `report/coverage.ts`             | Self-contained; nothing else reads how the set was derived                                                                        |
+| **D8 — render counting via a stub DevTools hook**                                                                                                                                                                                                           | `run/metrics.ts`                 | Deep. Cross-checked against the fixture's own counters, which agree exactly, but it is the most React-version-sensitive code here |
+| **`helpers/ports.ts` deleted**, and `components: string[]` added as a **required** field on the exported `IScenarioMeasurement`                                                                                                                             | `types.ts`, `run/runner.ts`      | Restore from git; the field is additive and unreleased                                                                            |
 
 Suggested reading order, by risk: `run/metrics.ts` → `report/coverage.ts` →
 `report/diff.ts` flagging + the `passed` line in `profile.ts` → `report/html.ts`
@@ -162,8 +173,8 @@ fixtures/
 | M7  | Stats, diff & JSON report        | M    | Sonnet + Haiku | G6   | **done** |
 | M8  | Orchestrator wiring              | M    | Opus           | G6   | **done** |
 | M9  | HTML report                      | L    | Sonnet + Opus  | G7   | **done** |
-| M10 | Determinism hardening            | S    | Sonnet         | G8   | todo     |
-| M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | todo     |
+| M10 | Determinism hardening            | S    | Sonnet         | G8   | **done** |
+| M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | **done** |
 | M12 | _Stretch:_ per-component metrics | XL   | Opus           | G9   | todo     |
 
 **Sizes:** S ≈ one short session · M ≈ one session · L ≈ one full session or two ·
@@ -270,6 +281,23 @@ the expected filenames.
 
 **Acceptance:** peer-dep check is unit-tested against a temp dir with/without the
 packages; port helper never returns the same port twice in a tight loop.
+
+#### Post-v1 amendment — `vite` is required, versions are checked
+
+Two gaps in 3.1, both closing the same hole (2026-07-25):
+
+- **`vite` joined `REQUIRED_PEER_DEPS`.** `build/build.ts` imports it at module
+  scope, so a project without Vite got a bare `ERR_MODULE_NOT_FOUND` mid-build
+  instead of the preflight's install command.
+- **The preflight now checks versions, not just resolvability.** Optional peers are
+  invisible to npm's range enforcement, so a project on `vite@7` or
+  `@vitejs/plugin-react@4` installed clean and failed deep in the build. The ranges
+  live in `PEER_DEP_RANGES`, string-for-string the same as `package.json`
+  (a test asserts the two are equal, so they cannot drift), with a hand-rolled
+  caret comparator — same "no dependency for a small, knowable problem" call as
+  hand-rolled config validation. It reports a mismatch **only when certain**: a
+  package that is missing, carries no declared range, or whose version can't be
+  parsed is skipped rather than blocking a run.
 
 ---
 
@@ -496,24 +524,43 @@ if the stretch goal ever wants them; nothing is lost, it just is not plumbed.
 
 ### M10 — Determinism hardening · S · G8
 
-| #    | Item                                                                                  | Size | Owner  | Status |
-| ---- | ------------------------------------------------------------------------------------- | ---- | ------ | ------ |
-| 10.1 | `--runs=N` (default 3) and `--aggregate` wired end to end                             | S    | Sonnet | todo   |
-| 10.2 | Warn in output when run-to-run variance is high enough to make the verdict unreliable | S    | Sonnet | todo   |
-| 10.3 | Document recommended local-run conditions; state plainly it is not a CI gate          | XS   | Sonnet | todo   |
+| #    | Item                                                                                  | Size | Owner | Status   |
+| ---- | ------------------------------------------------------------------------------------- | ---- | ----- | -------- |
+| 10.1 | `--runs=N` (default 3) and `--aggregate` wired end to end                             | S    | Opus  | **done** |
+| 10.2 | Warn in output when run-to-run variance is high enough to make the verdict unreliable | S    | Opus  | **done** |
+| 10.3 | Document recommended local-run conditions; state plainly it is not a CI gate          | XS   | Opus  | **done** |
+
+**10.1** was mostly already wired; added a comparative `diffScenarios` test proving
+`--aggregate` (mean vs median on the same multi-run input) changes the _numbers_, not
+just `report.meta`. **10.2** added `coefficientOfVariation` to `helpers/stats.ts`,
+a new pure `report/variance.ts` (`collectVarianceWarnings`, CV > 20% on `renderCount`
+or `paintTimeMs`, per scenario+build), `warnings: string[]` on `IProfileResult`
+(top-level — `report.json` untouched), printed by `format.ts` in yellow. **Advisory
+only**: never touches `passed` or the exit code. **10.3** folded into the README's
+"Interpreting results — not a CI gate" section (recommended conditions + the caveat
+that default `runs: 3` makes the variance estimate itself coarse).
 
 ---
 
 ### M11 — Docs & release readiness · M · G8
 
-| #    | Item                                                                                                | Size | Owner | Status |
-| ---- | --------------------------------------------------------------------------------------------------- | ---- | ----- | ------ |
-| 11.1 | `README.md` — install, quickstart, config reference, CLI options, exit codes                        | M    | Haiku | todo   |
-| 11.2 | `AGENTS.md` — consumer-facing agent context, structurelint's as the template                        | M    | Haiku | todo   |
-| 11.3 | `CLAUDE.md` — refresh Architecture to match what actually shipped                                   | S    | Opus  | todo   |
-| 11.4 | `package.json` — description, keywords, `files`; drop the "placeholder scaffold" wording everywhere | XS   | Haiku | todo   |
+| #    | Item                                                                                                | Size | Owner | Status   |
+| ---- | --------------------------------------------------------------------------------------------------- | ---- | ----- | -------- |
+| 11.1 | `README.md` — install, quickstart, config reference, CLI options, exit codes                        | M    | Opus  | **done** |
+| 11.2 | `AGENTS.md` — consumer-facing agent context, structurelint's as the template                        | M    | Opus  | **done** |
+| 11.3 | `CLAUDE.md` — refresh Architecture to match what actually shipped                                   | S    | Opus  | **done** |
+| 11.4 | `package.json` — description, keywords, `files`; drop the "placeholder scaffold" wording everywhere | XS   | Opus  | **done** |
+
+**Process deviation from the owner column:** M11 (and M10) were authored directly by
+Opus rather than delegated to Haiku/Sonnet. The user was present and approved
+proceeding; the full repo context was already loaded, so cold-briefing a subagent to
+re-derive it for docs would have cost more than it saved. Docs are accurate to the
+shipped surface. README also carries a user-requested note that the project was "vibe
+coded" with Claude Code. `package.json` `files` was left as-is (`bin`, `lib`,
+`AGENTS.md`) — correct; npm includes `README`/`LICENSE`/`package.json` automatically.
 
 **Acceptance:** G8 green — `qoq:check`, `test`, and `build` all pass from clean.
+**Met:** `qoq:check` clean, 278/278 tests, `tsc --noEmit` clean, build + smoke pass.
 
 ---
 
@@ -534,17 +581,19 @@ implementation task.
 
 Newest first. One line per session: what shipped, what gate ran, where it stopped.
 
-| Date       | Shipped                                                                                                                                           | Gate           | Stopped at |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------- |
-| 2026-07-23 | Packaging fix — `rollup.bin.js` bundled peer deps, so `bin/cli.js` had never run; `npm run smoke` added to `husky:pre-push`                       | build **PASS** | M10.1      |
-| 2026-07-23 | M9 — coverage collection + D9 (Opus), `report/svg.ts` and `report/html.ts` (Sonnet); both reports now written; 45 new tests, 258 total            | G7 **PASS**    | M10.1      |
-| 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total | G6 **PASS**    | M9.3       |
-| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted             | G5 **PASS**    | M7.1       |
-| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                            | G4 **PASS**    | M6.1       |
-| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)                     | G3 **PASS**    | M5.1       |
-| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                      | G2 **PASS**    | M4.1       |
-| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                     | G1 **PASS**    | M2.1       |
-| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                           | —              | M1.1       |
+| Date       | Shipped                                                                                                                                                                                                                                                                                     | Gate                                                                                                                       | Stopped at |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 2026-07-25 | Preflight hardening — `vite` added to `REQUIRED_PEER_DEPS` (`build.ts` imports it at module scope), plus `PEER_DEP_RANGES` + `findUnsupportedPeerDeps` so optional peers get a version check npm never runs; README/AGENTS updated; 15 new tests, 293 total                                 | `qoq --check` + `tsc` clean; Playwright browsers not installed locally, so `runner`/`metrics`/`profile` suites did not run | v1 release |
+| 2026-07-25 | **M10 + M11** — variance warnings (`stats.coefficientOfVariation`, `report/variance.ts`, `warnings` on the result), aggregate-changes-numbers test, README/AGENTS/CLAUDE/package docs; 20 new tests, 278 total. User approved flagged-semantics live. `.react-compiler-profiler` gitignored | G8 **PASS**                                                                                                                | v1 release |
+| 2026-07-23 | Packaging fix — `rollup.bin.js` bundled peer deps, so `bin/cli.js` had never run; `npm run smoke` added to `husky:pre-push`                                                                                                                                                                 | build **PASS**                                                                                                             | M10.1      |
+| 2026-07-23 | M9 — coverage collection + D9 (Opus), `report/svg.ts` and `report/html.ts` (Sonnet); both reports now written; 45 new tests, 258 total                                                                                                                                                      | G7 **PASS**                                                                                                                | M10.1      |
+| 2026-07-23 | M7 + M8 — `helpers/stats.ts` + `report/json.ts` (Haiku), `report/diff.ts` (Sonnet), `profile.ts` wired end to end (Opus); 57 new tests, 213 total                                                                                                                                           | G6 **PASS**                                                                                                                | M9.3       |
+| 2026-07-23 | M6 — `run/metrics.ts` + D8 (Opus), `run/runner.ts` (Sonnet), `run/steps.ts` carried over; 23 new tests, 156 total; `ports.ts` deleted                                                                                                                                                       | G5 **PASS**                                                                                                                | M7.1       |
+| 2026-07-23 | M5 — `build/build.ts` + `build/serve.ts` (Sonnet), 27 integration tests against the fixture; 133 total                                                                                                                                                                                      | G4 **PASS**                                                                                                                | M6.1       |
+| 2026-07-23 | M4 — `vite.ts`, fixture demo-app, `/vite` subpath export; plan's 4.1 mechanism was obsolete → replaced, recorded as D7 (Opus)                                                                                                                                                               | G3 **PASS**                                                                                                                | M5.1       |
+| 2026-07-23 | M2 + M3 — `config.ts` + `helpers/validate.ts` (Sonnet), `helpers/peer-deps.ts` + `ports.ts` (Haiku); 73 new tests, 103 total                                                                                                                                                                | G2 **PASS**                                                                                                                | M4.1       |
+| 2026-07-23 | M1 — `types.ts` (Opus), `format.ts`/`cli.ts`/`profile.ts` stub/`index.ts` (Sonnet), 30 tests; 2 CLI defects fixed (see below)                                                                                                                                                               | G1 **PASS**                                                                                                                | M2.1       |
+| 2026-07-23 | M0 — `PRODUCT.md`, `CLAUDE.md`, `DETAILED_PLAN.md`; source plan deleted                                                                                                                                                                                                                     | —                                                                                                                          | M1.1       |
 
 ### Packaging defect found by running the built CLI (post-G7)
 

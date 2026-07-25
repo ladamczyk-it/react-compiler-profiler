@@ -69,6 +69,15 @@ export const format = (result: IProfileResult, json = false): string => {
     output += c.gray(`  unmeasured: ${listed.join(', ')}${suffix}\n`);
   }
 
+  // Advisory only, and printed between the coverage line and the verdict so it
+  // reads as context for the numbers above — never as part of the pass/fail below.
+  if (result.warnings.length > 0) {
+    output += '\n';
+    result.warnings.forEach((warning) => {
+      output += c.yellow(`⚠ ${warning}\n`);
+    });
+  }
+
   const flaggedCount = result.report.scenarios.filter((scenario) => scenario.flagged).length;
   const failedCount = result.report.scenarios.filter((scenario) => scenario.error).length;
   // A run can fail without flagging anything, so failures get their own count —

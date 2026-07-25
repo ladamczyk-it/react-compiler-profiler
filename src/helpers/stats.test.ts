@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { aggregate, mean, median, trimmedMean } from './stats.ts';
+import { aggregate, coefficientOfVariation, mean, median, trimmedMean } from './stats.ts';
 
 describe('mean', () => {
   it('calculates the arithmetic mean of values', () => {
@@ -138,5 +138,30 @@ describe('aggregate', () => {
     expect(() => aggregate([], 'mean')).toThrow('mean: cannot aggregate empty array');
     expect(() => aggregate([], 'median')).toThrow('median: cannot aggregate empty array');
     expect(() => aggregate([], 'trimmed')).toThrow('trimmedMean: cannot aggregate empty array');
+  });
+});
+
+describe('coefficientOfVariation', () => {
+  it('is the sample standard deviation over the mean', () => {
+    // mean 15, sample stddev √50 ≈ 7.071 → CV ≈ 0.4714.
+    expect(coefficientOfVariation([10, 20])).toBeCloseTo(0.4714, 4);
+  });
+
+  it('is 0 when every value is identical — no spread', () => {
+    expect(coefficientOfVariation([100, 100, 100])).toBe(0);
+  });
+
+  it('is 0 for fewer than two values — nothing to estimate', () => {
+    expect(coefficientOfVariation([])).toBe(0);
+    expect(coefficientOfVariation([42])).toBe(0);
+  });
+
+  it('is 0 when the mean is 0, rather than dividing by it', () => {
+    expect(coefficientOfVariation([0, 0])).toBe(0);
+  });
+
+  it('grows without bound as spread dwarfs the mean', () => {
+    // A wild outlier among small values — comfortably past any sane threshold.
+    expect(coefficientOfVariation([10, 11, 900])).toBeGreaterThan(1);
   });
 });

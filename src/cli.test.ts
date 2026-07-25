@@ -17,6 +17,7 @@ const passingResult: IProfileResult = {
     coverage: { totalComponents: 0, measuredComponents: 0, unmeasuredComponents: [] },
   },
   outDir: 'reports',
+  warnings: [],
 };
 
 // cac snapshots `process.argv` into a module-level variable the first time it

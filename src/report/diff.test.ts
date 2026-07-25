@@ -233,6 +233,25 @@ describe('diffScenarios — aggregation is honest', () => {
       loadTimeMs: 0,
     });
   });
+
+  it('changes the reported numbers when the strategy changes, not just the metadata', () => {
+    // Same multi-run input, only `aggregate` differs: mean is dragged by the
+    // outlier while median ignores it, so the two strategies must report
+    // different metrics and deltas — proof the flag reaches the numbers, not
+    // only `report.meta`.
+    const off = build('compilerOff', [
+      measurement('s', [metrics(10, 100), metrics(11, 110), metrics(900, 900)]),
+    ]);
+    const on = build('compilerOn', [measurement('s', [metrics(10, 100)])]);
+
+    const [byMean] = diffScenarios(off, on, config([scenario('s')], { aggregate: 'mean' }));
+    const [byMedian] = diffScenarios(off, on, config([scenario('s')], { aggregate: 'median' }));
+
+    // Mean of [10, 11, 900] is 307; median is 11.
+    expect(byMean?.compilerOff?.renderCount).toBe(307);
+    expect(byMedian?.compilerOff?.renderCount).toBe(11);
+    expect(byMean?.delta?.renderCount).not.toBe(byMedian?.delta?.renderCount);
+  });
 });
 
 describe('diffScenarios — failure cases', () => {

@@ -9,6 +9,9 @@
 **/lib
 fixtures/**/dist*
 
+# profiler report output (default outDir), e.g. from a manual run in the fixture
+**/.react-compiler-profiler
+
 # logs
 npm-debug.log*
 

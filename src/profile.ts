@@ -6,6 +6,7 @@ import { collectCoverage, discoverComponents } from './report/coverage.ts';
 import { diffScenarios } from './report/diff.ts';
 import { writeHtmlReport } from './report/html.ts';
 import { buildReport, writeReport } from './report/json.ts';
+import { collectVarianceWarnings } from './report/variance.ts';
 import { runBuild } from './run/runner.ts';
 
 import type {
@@ -77,9 +78,15 @@ export const profile = async (options: IProfileOptions): Promise<IProfileResult>
   // neither is more urgent than the other — write both before returning.
   await Promise.all([writeReport(report, config.outDir), writeHtmlReport(report, config.outDir)]);
 
+  // Advisory, from the raw per-run measurements before they were collapsed —
+  // deliberately not folded into `passed`: it flags a noisy machine, not the
+  // compiler. Empty at the default `runs: 3` only when the runs actually agree.
+  const warnings = collectVarianceWarnings([compilerOff, compilerOn]);
+
   return {
     passed: scenarios.every((scenario) => !scenario.flagged && scenario.error === undefined),
     report,
     outDir: config.outDir,
+    warnings,
   };
 };

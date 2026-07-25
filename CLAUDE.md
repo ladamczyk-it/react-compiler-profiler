@@ -22,7 +22,14 @@ npm run dev            # build then run the CLI
 npm test               # vitest run
 npm run qoq:check      # ESLint + Prettier + knip + jscpd
 npm run qoq:fix        # auto-fix
+npm run playwright:install  # one-off: the only browser the suite needs
 ```
+
+`playwright:install` fetches **`chromium-headless-shell` only**. Plain
+`npx playwright install` pulls five packages (headed Chromium, Firefox, WebKit,
+ffmpeg) that nothing here launches — `runner.ts` calls a bare `chromium.launch()`,
+which is headless, which is the shell build. Without it the `runner`, `metrics` and
+`profile` suites fail at `chromium.launch()`.
 
 ## Package shape
 
@@ -42,12 +49,19 @@ never calls `process.exit`**. Only `src/cli.ts` writes to stdout/stderr and sets
 codes; only `src/format.ts` turns a result into a string.
 
 ```
-cli.ts ──▶ profile.ts ──▶ config · preflight · build · run · report
+cli.ts ──▶ profile.ts ──▶ config · preflight · build ×2 · serve+run ×2 · report
    └─────▶ format.ts (pure: result in, string out)
 ```
 
+`profile()` returns `{ passed, report, outDir, warnings }`. `report` is the
+`report.json` document (source of truth); `warnings` is **advisory only** — high
+run-to-run variance notes that never touch `passed` or the exit code. `report/`
+holds the pure back half: `diff` (aggregate + flag), `coverage`, `variance`, and the
+two emitters `json` and `html` (the latter via hand-rolled `svg`).
+
 Exit codes come from `EExitCode` (`@ladamczyk/qoq-utils`): `0` pass, `1` findings,
-`2` usage error.
+`2` usage error. A scenario flags on a threshold crossing in **either** direction, so
+a large improvement also exits `1` — see `DETAILED_PLAN.md` § Awaiting review.
 
 ## Conventions
 

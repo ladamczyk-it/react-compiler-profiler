@@ -33,7 +33,8 @@ const scenario = (
 const makeResult = (
   scenarios: IScenarioResult[],
   coverage: ICoverage = FULL_COVERAGE,
-  passed = true
+  passed = true,
+  warnings: string[] = []
 ): IProfileResult => ({
   passed,
   report: {
@@ -42,6 +43,7 @@ const makeResult = (
     coverage,
   },
   outDir: 'reports',
+  warnings,
 });
 
 describe('format — json output', () => {
@@ -187,5 +189,35 @@ describe('format — summary', () => {
 
     expect(output).toContain('1 scenario(s) flagged.');
     expect(output).not.toContain('failed');
+  });
+});
+
+describe('format — variance warnings', () => {
+  it('prints each warning, prefixed, when the result carries them', () => {
+    const result = makeResult([scenario('a', -1, -1, false)], FULL_COVERAGE, true, [
+      'High run-to-run variance in "a" (compiler-off): renderCount ±34%.',
+    ]);
+
+    expect(format(result)).toContain('⚠ High run-to-run variance in "a" (compiler-off)');
+  });
+
+  it('does not print anything when there are no warnings', () => {
+    expect(format(makeResult([scenario('a', -1, -1, false)]))).not.toContain('⚠');
+  });
+
+  it('is advisory only — warnings never turn a pass into a fail', () => {
+    const result = makeResult([scenario('a', -1, -1, false)], FULL_COVERAGE, true, ['noisy']);
+
+    const output = format(result);
+
+    // The scenario is unflagged and the run passed; the warning rides alongside.
+    expect(output).toContain('0 scenario(s) flagged.');
+    expect(output).toContain('⚠ noisy');
+  });
+
+  it('keeps warnings out of the machine-readable json — report.json is untouched', () => {
+    const result = makeResult([scenario('a', -1, -1, false)], FULL_COVERAGE, true, ['noisy']);
+
+    expect(format(result, true)).not.toContain('noisy');
   });
 });

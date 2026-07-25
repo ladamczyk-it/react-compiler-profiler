@@ -68,6 +68,10 @@ describe('profile — end to end against the fixture app', () => {
     expect(readWrittenReport()).toStrictEqual(result.report);
   });
 
+  it('emits no variance warnings at runs: 1 — a lone run has no spread to estimate', () => {
+    expect(result.warnings).toStrictEqual([]);
+  });
+
   it('finds the compiled build doing strictly less rendering on the tick scenario', () => {
     const tick = result.report.scenarios.find((scenario) => scenario.name === 'dashboard-tick');
 

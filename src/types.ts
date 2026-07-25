@@ -264,4 +264,11 @@ export interface IProfileResult {
   report: IReport;
   /** Directory the reports were written to. */
   outDir: string;
+  /**
+   * Advisory notes about measurement quality — e.g. scenarios whose run-to-run
+   * variance makes their verdict unreliable. **Never affects `passed` or the exit
+   * code**, and deliberately kept off `report.json`: a noisy machine is a fact
+   * about the run, not a finding about the compiler. Empty when nothing is amiss.
+   */
+  warnings: string[];
 }
