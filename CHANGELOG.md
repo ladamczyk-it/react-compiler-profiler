@@ -1,3 +1,16 @@
+# [1.1.0](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.0.0...v1.1.0) (2026-07-28)
+
+
+### Bug Fixes
+
+* mark every peer optional and drop the @babel/core requirement ([4c2623b](https://github.com/ladamczyk-it/react-compiler-profiler/commit/4c2623b502033c11929a1f9694e2876998d7214e))
+* stop declaring @rolldown/plugin-babel as a peer ([d1849c1](https://github.com/ladamczyk-it/react-compiler-profiler/commit/d1849c1bb7c5a1f14a33bfb02a240d2dc09d1032))
+
+
+### Features
+
+* support Vite 7 via @vitejs/plugin-react v5 ([2f9ea43](https://github.com/ladamczyk-it/react-compiler-profiler/commit/2f9ea43642447206085993308333ab51c6d1ab08))
+
 # 1.0.0 (2026-07-25)
 
 
