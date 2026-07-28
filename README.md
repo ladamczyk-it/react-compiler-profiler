@@ -22,18 +22,25 @@ npm i -D @ladamczyk/react-compiler-profiler
 ```
 
 The tool resolves a few packages **from your project** rather than bundling them, so
-it always profiles against your app's own versions. Preflight fails fast with the
-exact install command if any is missing or sits outside its supported range —
-nothing is ever auto-installed:
+it always profiles against your app's own versions. Four are declared as ordinary
+peer dependencies, so npm installs them with this package and keeps whichever
+versions you already had:
+
+```
+@vitejs/plugin-react  ^5 || ^6      vite  ^7 || ^8
+playwright            ^1           babel-plugin-react-compiler  ^1.0.0
+```
+
+One is **not** declared, and you install it yourself — but only if you are on
+`@vitejs/plugin-react` v6:
 
 ```bash
-# needed to build and run scenarios:
-npm i -D vite@"^7 || ^8" playwright@"^1" babel-plugin-react-compiler@"^1"
-# needed by the Vite plugin to toggle the compiler on:
-npm i -D @vitejs/plugin-react@"^5 || ^6"
-# ...plus, on @vitejs/plugin-react v6 only:
 npm i -D @rolldown/plugin-babel@"^0.2.0"
 ```
+
+It is left out because declaring it would pull its own `vite: ^8` preference into
+every install and make this package uninstallable alongside Vite 7. Preflight fails
+fast with that exact command if you are on v6 without it.
 
 Both `@vitejs/plugin-react` majors work, and the plugin picks its pipeline from
 whichever one you have installed — v6 (Vite 8) transforms with oxc, so the compiler
@@ -46,9 +53,10 @@ as a peer of its own and `@vitejs/plugin-react` v5 depends on it outright, so it
 arrives with whichever of those you install — this tool neither owns that
 constraint nor re-checks it.
 
-They are declared as **optional** peer dependencies so npm never installs them
-behind your back — which also means npm never checks their versions, so the
-preflight does it instead.
+Preflight re-checks every one of them from your project root before either build
+runs, and never installs anything itself — so a package npm resolved to an
+unsupported version, or one that a workspace layout hid from this package, is
+reported as a command to run rather than as a stack trace mid-build.
 
 Scenarios replay in **headless Chromium**, so Playwright needs its browser binary
 once. Only the headless shell is used — skip the other four downloads:

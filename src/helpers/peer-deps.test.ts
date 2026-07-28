@@ -31,14 +31,10 @@ const installFake = (name: string, version?: string): void => {
   installFakeInto(root, name, version);
 };
 
-/** This package's own manifest — the source both peer declarations are pinned to. */
-const readManifest = (): {
-  peerDependencies: Record<string, string>;
-  peerDependenciesMeta: Record<string, { optional?: boolean }>;
-} =>
+/** This package's own manifest — the source `PEER_DEP_RANGES` is pinned to. */
+const readManifest = (): { peerDependencies: Record<string, string> } =>
   JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as {
     peerDependencies: Record<string, string>;
-    peerDependenciesMeta: Record<string, { optional?: boolean }>;
   };
 
 /** Installs every package in `names` at a version its range accepts. */
@@ -215,18 +211,18 @@ describe('findUnsupportedPeerDeps', () => {
   });
 
   it('declares the same ranges as package.json, so the two cannot drift', () => {
-    expect(PEER_DEP_RANGES).toStrictEqual(readManifest().peerDependencies);
+    Object.entries(readManifest().peerDependencies).forEach(([name, range]) => {
+      expect(PEER_DEP_RANGES[name]).toBe(range);
+    });
   });
 
-  it('marks every peer optional, so npm installs none of them behind the user', () => {
-    // 1.0.0 shipped with no `peerDependenciesMeta` at all while three files claimed
-    // otherwise, which made npm 7+ auto-install all six — the exact thing the
-    // preflight exists to replace with a fail-fast message.
-    const { peerDependencies, peerDependenciesMeta } = readManifest();
-
-    Object.keys(peerDependencies).forEach((name) => {
-      expect(peerDependenciesMeta[name]).toStrictEqual({ optional: true });
-    });
+  it('version-checks @rolldown/plugin-babel without declaring it a peer', () => {
+    // Declaring it drags its own `vite: ^8` preference into every install, which
+    // ERESOLVE-fails a Vite 7 project before a single file is written. It is a
+    // v6-path-only manual install the preflight names, so this map is the only
+    // place its range can still be enforced — see D11.
+    expect(readManifest().peerDependencies['@rolldown/plugin-babel']).toBeUndefined();
+    expect(PEER_DEP_RANGES['@rolldown/plugin-babel']).toBe('^0.2.0');
   });
 });
 

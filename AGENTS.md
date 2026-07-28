@@ -20,15 +20,17 @@ shared runners.
    Vite `plugins` array. It reads `REACT_COMPILER_ENABLED` (set by the profiler per
    pass), so one unchanged config yields both builds.
 2. **A `profiler.config.{ts,js,mjs,cjs}`** at the project root (auto-discovered).
-3. **Peer deps present in the target project** at a supported version (never
-   auto-installed — preflight throws with the exact command if one is missing or
-   out of range; they are optional peers, so npm checks neither):
-   - Always: `vite@^7 || ^8`, `playwright@^1`, `babel-plugin-react-compiler@^1`
-   - For the compiler-on build: `@vitejs/plugin-react@^5 || ^6`
-   - **On `@vitejs/plugin-react` v6 only:** `@rolldown/plugin-babel@^0.2.0`. v6
-     transforms with oxc and has no Babel pipeline, so the compiler needs one bolted
-     on; v5 has its own and the plugin uses that instead. The error message names
-     the right set for the version that is installed.
+3. **Peer deps present in the target project** at a supported version. Preflight
+   re-checks every one from the project root and throws with the exact command if
+   one is missing or out of range; it never installs anything itself.
+   - **Declared peers, so npm installs them with this package:** `vite@^7 || ^8`,
+     `playwright@^1`, `babel-plugin-react-compiler@^1.0.0`,
+     `@vitejs/plugin-react@^5 || ^6`
+   - **Undeclared, install by hand on `@vitejs/plugin-react` v6 only:**
+     `@rolldown/plugin-babel@^0.2.0`. v6 transforms with oxc and has no Babel
+     pipeline, so the compiler needs one bolted on; v5 has its own and the plugin
+     uses that instead. It is left out of `peerDependencies` because its own
+     `vite: ^8` preference would make this package uninstallable next to Vite 7.
    - **Never `@babel/core`** — `@rolldown/plugin-babel` peers it and
      `@vitejs/plugin-react` v5 depends on it, so it comes with them. Don't add it
      back to the install command.

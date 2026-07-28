@@ -104,28 +104,10 @@
     "vitest": "4.1.10"
   },
   "peerDependencies": {
-    "@rolldown/plugin-babel": "^0.2.0",
     "@vitejs/plugin-react": "^5 || ^6",
-    "babel-plugin-react-compiler": "^1",
+    "babel-plugin-react-compiler": "^1.0.0",
     "playwright": "^1",
     "vite": "^7 || ^8"
-  },
-  "peerDependenciesMeta": {
-    "@rolldown/plugin-babel": {
-      "optional": true
-    },
-    "@vitejs/plugin-react": {
-      "optional": true
-    },
-    "babel-plugin-react-compiler": {
-      "optional": true
-    },
-    "playwright": {
-      "optional": true
-    },
-    "vite": {
-      "optional": true
-    }
   },
   "engines": {
     "node": ">=22.13.1"

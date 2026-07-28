@@ -60,6 +60,15 @@ any session.**
 > touching it: **no committed test drives the v5 path against a real
 > plugin-react**, only against the branch.
 >
+> **Peer policy changed the same day — D11, read it before touching
+> `peerDependencies`.** Four packages are ordinary **required** peers npm installs
+> (`vite`, `playwright`, `babel-plugin-react-compiler`, `@vitejs/plugin-react`);
+> there is no `peerDependenciesMeta`; `@babel/core` is gone entirely; and
+> `@rolldown/plugin-babel` is **deliberately not declared** while still being
+> checked by the preflight. Declaring it ERESOLVE-fails every Vite 7 install —
+> measured three ways, table in D11. `PEER_DEP_RANGES` is therefore a **superset**
+> of `peerDependencies`, and the pin test checks that direction only.
+>
 > **M12 (per-component metrics) is the only milestone still open** — a stretch
 > goal, spike first, do not open as an implementation task.
 >
@@ -138,18 +147,19 @@ Suggested reading order, by risk: `run/metrics.ts` → `report/coverage.ts` →
 
 Settled at planning time — don't relitigate without a reason.
 
-| #   | Decision                  | Choice                                                                                    | Why                                                                                                                    |
-| --- | ------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                                    | One repo, one release, no version skew between CLI and plugin                                                          |
-| D2  | Config validation         | Hand-rolled validator, no `zod`                                                           | Zero added runtime deps, precise error messages, matches `../structurelint`                                            |
-| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                             | Genuinely self-contained report; bar charts don't need a library                                                       |
-| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                               | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker                                       |
-| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                              | Safe for parallel runs; resolves plan open question §10                                                                |
-| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                                    | Robust to outliers without discarding data silently; resolves §10                                                      |
-| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only          | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below                                |
-| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork`          | The only mechanism that works on an **unmodified** production React app — see below                                    |
-| D9  | Component discovery       | Text scan of the app's `.jsx`/`.tsx` for exported PascalCase bindings                     | Coverage needs a denominator; a precise one needs a parser this package refuses to add — see below                     |
-| D10 | Toggle pipeline selection | Branch on the installed `@vitejs/plugin-react` major — v5 via `api.reactBabel`, v6 per D7 | Supersedes D7's "v6 only": v5 keeps its own Babel pipeline **and** accepts Vite 7, so one branch buys both — see below |
+| #   | Decision                  | Choice                                                                                                        | Why                                                                                                                               |
+| --- | ------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                                                        | One repo, one release, no version skew between CLI and plugin                                                                     |
+| D2  | Config validation         | Hand-rolled validator, no `zod`                                                                               | Zero added runtime deps, precise error messages, matches `../structurelint`                                                       |
+| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                                                 | Genuinely self-contained report; bar charts don't need a library                                                                  |
+| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                                                   | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker                                                  |
+| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                                                  | Safe for parallel runs; resolves plan open question §10                                                                           |
+| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                                                        | Robust to outliers without discarding data silently; resolves §10                                                                 |
+| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only                              | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below                                           |
+| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork`                              | The only mechanism that works on an **unmodified** production React app — see below                                               |
+| D9  | Component discovery       | Text scan of the app's `.jsx`/`.tsx` for exported PascalCase bindings                                         | Coverage needs a denominator; a precise one needs a parser this package refuses to add — see below                                |
+| D10 | Toggle pipeline selection | Branch on the installed `@vitejs/plugin-react` major — v5 via `api.reactBabel`, v6 per D7                     | Supersedes D7's "v6 only": v5 keeps its own Babel pipeline **and** accepts Vite 7, so one branch buys both — see below            |
+| D11 | Peer declaration policy   | Four **required** peers npm installs; `@rolldown/plugin-babel` not declared at all; no `peerDependenciesMeta` | Reverses D7's "every peer optional". Declaring `@rolldown/plugin-babel` ERESOLVE-fails every Vite 7 install — measured, see below |
 
 ---
 
@@ -368,11 +378,11 @@ Consequences, all already applied:
 - Every `peerDependencies` entry is marked **optional**, because npm 7+ auto-installs
   non-optional peers — which would break the "never auto-install, fail fast with the
   command" rule in `CLAUDE.md`.
-  → **This was never true until 2026-07-28.** `package.json` carried no
-  `peerDependenciesMeta` block at all, so 1.0.0 shipped six required peers that npm
-  auto-installed, while this note, `README.md` and the `PEER_DEP_RANGES` doc comment
-  all asserted the opposite. Now real, and pinned by a test that walks
-  `peerDependencies` and asserts each has `{ optional: true }`.
+  → **Never true, and now deliberately not the policy — see D11.** `package.json`
+  never carried a `peerDependenciesMeta` block, so 1.0.0 shipped required peers
+  while this note, `README.md` and the `PEER_DEP_RANGES` doc comment all asserted
+  the opposite. The docs were corrected to match the manifest rather than the
+  reverse.
 - **Supported stack is Vite 8 + `@vitejs/plugin-react` 6 only.** Supporting the v4
   Babel pipeline as well would roughly double the plugin's surface; nobody asked for
   it, so it is not built. Revisit only if a real consumer is on v4.
@@ -665,10 +675,45 @@ narrowing:
   `satisfiesRange` for real `semver`:** npm resolves that peer to `8.0.0-rc.4`,
   which strict semver rejects against `^8.0.0` — the current parser passes it only
   because it discards prerelease tags.
-- **Contrast — `@rolldown/plugin-babel` itself stays required on the v6 path.**
+- **Contrast — `@rolldown/plugin-babel` is still checked, just not declared.**
   `@vitejs/plugin-react@6` peers it `{ optional: true }`, so no installer brings it
   along; measured (`npm i vite@8 @vitejs/plugin-react@6` leaves it absent). The
-  "someone else installs it" argument does **not** transfer.
+  "someone else installs it" argument does **not** transfer — it stays in
+  `COMPILER_PEER_DEPS` and in `PEER_DEP_RANGES` so the preflight names it. See D11
+  for why it is nonetheless absent from `peerDependencies`.
+
+#### D11 — peer declaration policy, measured
+
+Three configurations were installed into a real `vite@7` + `@vitejs/plugin-react@5`
+project, using a tarball of this package with the manifest edited each time:
+
+| `peerDependencies` contains     | `peerDependenciesMeta` | Result                                                                                                                                  |
+| ------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| all five, incl. `@rolldown/…`   | all optional           | installs, nothing added — the user installs every peer by hand                                                                          |
+| all five, incl. `@rolldown/…`   | **absent**             | **hard ERESOLVE, nothing written at all** — see below                                                                                   |
+| four, `@rolldown/…` **omitted** | absent                 | installs; npm adds `playwright@1.62.0` + `babel-plugin-react-compiler@1.0.0`, keeps their `vite@7.3.6` and `@vitejs/plugin-react@5.2.0` |
+
+The failure in row 2:
+
+```
+npm error Conflicting peer dependency: vite@8.1.5
+npm error   peerOptional vite@"^8.0.0" from @rolldown/plugin-babel@0.2.3
+npm error     peer @rolldown/plugin-babel@"^0.2.0" from @ladamczyk/react-compiler-profiler
+```
+
+A required peer pulls in that peer's _own_ preferences. `@rolldown/plugin-babel`
+wants Vite 8, so declaring it makes this package **uninstallable next to Vite 7** —
+it would undo M13 at the manifest level. Row 3 is what shipped: the four packages
+every consumer needs are ordinary required peers, and the one conditional package is
+not declared at all, only checked.
+
+**Consequence to know.** With peers required, a consumer on an unsupported version
+now fails at `npm install` with npm's ERESOLVE text instead of at preflight with
+this tool's message. That is earlier but uglier, and it is the trade accepted here.
+`assertPeerDeps` still runs and is still the only thing that reports
+`@rolldown/plugin-babel`, workspace layouts that hide a package from this one, and
+anything installed with `--legacy-peer-deps`.
+
 - **13.1 pushes the plugin name, not an imported module.** Babel resolves
   `'babel-plugin-react-compiler'` from the build's cwd, i.e. the target project —
   the same place an import would have found it, minus the CJS interop.
@@ -702,6 +747,7 @@ Newest first. One line per session: what shipped, what gate ran, where it stoppe
 
 | Date       | Shipped                                                                                                                                                                                                                                                                                                                                                                                                                                       | Gate                                                                                                                       | Stopped at    |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| 2026-07-28 | **D11 — peer declaration policy.** `@babel/core` dropped from `peerDependencies` and both chains (every pipeline supplies it); `peerDependenciesMeta` removed, so the four common peers install with the package; `@rolldown/plugin-babel` undeclared but still preflight-checked, because declaring it ERESOLVE-fails Vite 7. Verified by installing a real tarball into `vite@7`+`plugin-react@5` and `vite@8`+`plugin-react@6` projects    | `qoq --check`, 303/303, build, smoke                                                                                       | M12 (stretch) |
 | 2026-07-28 | **M13 + D10** — `reactCompilerToggle()` branches on the installed `@vitejs/plugin-react` major (v5 → its own `api.reactBabel` hook, v6 → D7's route), `COMPILER_PEER_DEPS_V5` + `readPeerDepMajor`, peer ranges widened to `vite ^7 \|\| ^8` / `plugin-react ^5 \|\| ^6`, `test-support/fake-project.ts` extracted, new `src/vite.test.ts`; 9 new tests, 302 total. Verified by hand against a real `vite@7.3.6` + `plugin-react@5.2.0` build | G10 **PASS** (`qoq --check`, 302/302, build, smoke)                                                                        | M12 (stretch) |
 | 2026-07-25 | **v1.0.0 released** — committed the variance + preflight work, pointed `release.config.js` at `master` (it named `main`), reworded a commit body whose `high-variance` parsed as a `GH-` issue ref, dry-ran, then `publish:full`: npm, tag `v1.0.0`, GitHub release                                                                                                                                                                           | pre-push **PASS** (`qoq --check`, 293/293, build, smoke)                                                                   | Post-v1       |
 | 2026-07-25 | Preflight hardening — `vite` added to `REQUIRED_PEER_DEPS` (`build.ts` imports it at module scope), plus `PEER_DEP_RANGES` + `findUnsupportedPeerDeps` so optional peers get a version check npm never runs; README/AGENTS updated; 15 new tests, 293 total                                                                                                                                                                                   | `qoq --check` + `tsc` clean; Playwright browsers not installed locally, so `runner`/`metrics`/`profile` suites did not run | v1 release    |

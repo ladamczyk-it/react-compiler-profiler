@@ -35,10 +35,15 @@ export const COMPILER_PEER_DEPS_V5: readonly string[] = [
 
 /**
  * The range each peer must satisfy, character-for-character the same strings as
- * `peerDependencies` in this package's `package.json` — a test pins the two
- * together. npm enforces none of them, because every peer is declared **optional**
- * in `peerDependenciesMeta` to keep npm 7+ from auto-installing it, so the
- * preflight does.
+ * `peerDependencies` in this package's `package.json` for every package declared
+ * there — a test pins the two together.
+ *
+ * This map is the **larger** set, deliberately. `@rolldown/plugin-babel` is needed
+ * only on the v6 path, and declaring it a peer would drag its own `vite: ^8`
+ * preference into every install and hard-fail a Vite 7 project with ERESOLVE
+ * before anything is written (D11). It stays a manual, v6-only install that the
+ * preflight names — and its range is still enforced here, which is the only place
+ * left that can.
  *
  * One map, not one per pipeline: `vite` and `@vitejs/plugin-react` are widened to
  * the union of both branches (D10). A v6 user on Vite 7 therefore passes this
@@ -49,7 +54,7 @@ export const COMPILER_PEER_DEPS_V5: readonly string[] = [
 export const PEER_DEP_RANGES: Readonly<Record<string, string>> = {
   '@rolldown/plugin-babel': '^0.2.0',
   '@vitejs/plugin-react': '^5 || ^6',
-  'babel-plugin-react-compiler': '^1',
+  'babel-plugin-react-compiler': '^1.0.0',
   playwright: '^1',
   vite: '^7 || ^8',
 };
