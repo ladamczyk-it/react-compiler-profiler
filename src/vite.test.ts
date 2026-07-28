@@ -71,12 +71,12 @@ describe('reactCompilerToggle', () => {
     ]);
   });
 
-  it('asks a v5 root for the v5 chain, without @rolldown/plugin-babel', async () => {
+  it('asks a v5 root for the v5 chain only — no @rolldown/plugin-babel, no @babel/core', async () => {
     root = createFakeProject();
     installFake(root, '@vitejs/plugin-react', '5.2.0');
 
     await expect(reactCompilerToggle({ enabled: true, root })).rejects.toThrow(
-      'npm i -D @babel/core babel-plugin-react-compiler'
+      'npm i -D babel-plugin-react-compiler'
     );
   });
 
@@ -84,7 +84,7 @@ describe('reactCompilerToggle', () => {
     root = createFakeProject();
 
     await expect(reactCompilerToggle({ enabled: true, root })).rejects.toThrow(
-      'npm i -D @vitejs/plugin-react @rolldown/plugin-babel @babel/core babel-plugin-react-compiler'
+      'npm i -D @vitejs/plugin-react @rolldown/plugin-babel babel-plugin-react-compiler'
     );
   });
 });

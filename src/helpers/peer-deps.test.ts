@@ -31,6 +31,16 @@ const installFake = (name: string, version?: string): void => {
   installFakeInto(root, name, version);
 };
 
+/** This package's own manifest — the source both peer declarations are pinned to. */
+const readManifest = (): {
+  peerDependencies: Record<string, string>;
+  peerDependenciesMeta: Record<string, { optional?: boolean }>;
+} =>
+  JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as {
+    peerDependencies: Record<string, string>;
+    peerDependenciesMeta: Record<string, { optional?: boolean }>;
+  };
+
 /** Installs every package in `names` at a version its range accepts. */
 const installAll = (names: readonly string[]): void => {
   names.forEach((name) => {
@@ -79,20 +89,22 @@ describe('findMissingPeerDeps', () => {
   });
 
   it('lists the Vite plugin chain the compiler build needs', () => {
+    // No `@babel/core`: `@rolldown/plugin-babel` peers it non-optionally, so any
+    // installer that resolves peers supplies it at a version that package accepts.
     expect([...COMPILER_PEER_DEPS]).toStrictEqual([
       '@vitejs/plugin-react',
       '@rolldown/plugin-babel',
-      '@babel/core',
       'babel-plugin-react-compiler',
     ]);
     expect(findMissingPeerDeps(root, COMPILER_PEER_DEPS)).toStrictEqual([...COMPILER_PEER_DEPS]);
   });
 
-  it('drops @rolldown/plugin-babel from the plugin-react v5 chain', () => {
-    // v5 still has its own Babel pipeline, so there is nothing to bolt one on with.
+  it('asks a plugin-react v5 project for two packages, not four', () => {
+    // v5 has its own Babel pipeline, so nothing bolts one on; and it depends on
+    // @babel/core itself, so requiring that from the root would reject a working
+    // pnpm install where v5's own copy is not hoisted.
     expect(COMPILER_PEER_DEPS_V5).toStrictEqual([
       '@vitejs/plugin-react',
-      '@babel/core',
       'babel-plugin-react-compiler',
     ]);
   });
@@ -140,22 +152,26 @@ describe('findUnsupportedPeerDeps', () => {
     ]);
   });
 
-  it('honours the minor floor inside an accepted major', () => {
-    installFake('@babel/core', '7.28.9');
+  it('honours the floor of a fully spelled-out range', () => {
+    installFake('@rolldown/plugin-babel', '0.1.9');
 
-    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([
-      { installed: '7.28.9', name: '@babel/core', range: '^7.29.0 || ^8.0.0' },
+    expect(findUnsupportedPeerDeps(root, ['@rolldown/plugin-babel'])).toStrictEqual([
+      { installed: '0.1.9', name: '@rolldown/plugin-babel', range: '^0.2.0' },
     ]);
 
-    installFake('@babel/core', '7.29.0');
+    installFake('@rolldown/plugin-babel', '0.2.0');
 
-    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([]);
+    expect(findUnsupportedPeerDeps(root, ['@rolldown/plugin-babel'])).toStrictEqual([]);
   });
 
   it('accepts either alternative of a two-comparator range', () => {
-    installFake('@babel/core', '8.4.1');
+    installFake('vite', '7.1.2');
 
-    expect(findUnsupportedPeerDeps(root, ['@babel/core'])).toStrictEqual([]);
+    expect(findUnsupportedPeerDeps(root, ['vite'])).toStrictEqual([]);
+
+    installFake('vite', '8.4.1');
+
+    expect(findUnsupportedPeerDeps(root, ['vite'])).toStrictEqual([]);
   });
 
   it('holds the minor fixed on a 0.x range, as npm does', () => {
@@ -199,11 +215,18 @@ describe('findUnsupportedPeerDeps', () => {
   });
 
   it('declares the same ranges as package.json, so the two cannot drift', () => {
-    const manifest = JSON.parse(
-      readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')
-    ) as { peerDependencies: Record<string, string> };
+    expect(PEER_DEP_RANGES).toStrictEqual(readManifest().peerDependencies);
+  });
 
-    expect(PEER_DEP_RANGES).toStrictEqual(manifest.peerDependencies);
+  it('marks every peer optional, so npm installs none of them behind the user', () => {
+    // 1.0.0 shipped with no `peerDependenciesMeta` at all while three files claimed
+    // otherwise, which made npm 7+ auto-install all six — the exact thing the
+    // preflight exists to replace with a fail-fast message.
+    const { peerDependencies, peerDependenciesMeta } = readManifest();
+
+    Object.keys(peerDependencies).forEach((name) => {
+      expect(peerDependenciesMeta[name]).toStrictEqual({ optional: true });
+    });
   });
 });
 

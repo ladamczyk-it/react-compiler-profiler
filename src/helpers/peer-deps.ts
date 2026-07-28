@@ -9,28 +9,36 @@ export const REQUIRED_PEER_DEPS = ['vite', 'playwright', 'babel-plugin-react-com
  * Packages the Vite plugin needs before it can turn React Compiler on. Since
  * `@vitejs/plugin-react` v6 transforms with oxc rather than Babel, the compiler
  * runs as a Babel preset fed through `@rolldown/plugin-babel` — see D7.
+ *
+ * `@babel/core` is deliberately absent: `@rolldown/plugin-babel` declares it as a
+ * **non-optional** peer of its own, so every installer that resolves peers at all
+ * brings it along at a version that package accepts. Listing it here would only
+ * duplicate a constraint this package neither owns nor can loosen.
  */
 export const COMPILER_PEER_DEPS = [
   '@vitejs/plugin-react',
   '@rolldown/plugin-babel',
-  '@babel/core',
   'babel-plugin-react-compiler',
 ] as const;
 
 /**
  * The same chain for `@vitejs/plugin-react` **v5**, which still carries its own
  * Babel pipeline: the compiler plugs straight into it through the `api.reactBabel`
- * hook, so `@rolldown/plugin-babel` is not involved — see D10.
+ * hook, so `@rolldown/plugin-babel` is not involved — see D10. `@babel/core` is
+ * absent from both lists, for the reason above; on this path v5 supplies it as a
+ * plain dependency, so it is not even a peer.
  */
-export const COMPILER_PEER_DEPS_V5: readonly string[] = COMPILER_PEER_DEPS.filter(
-  (name) => name !== '@rolldown/plugin-babel'
-);
+export const COMPILER_PEER_DEPS_V5: readonly string[] = [
+  '@vitejs/plugin-react',
+  'babel-plugin-react-compiler',
+];
 
 /**
  * The range each peer must satisfy, character-for-character the same strings as
  * `peerDependencies` in this package's `package.json` — a test pins the two
- * together. npm enforces none of them, because every peer is declared
- * **optional** to keep npm 7+ from auto-installing it, so the preflight does.
+ * together. npm enforces none of them, because every peer is declared **optional**
+ * in `peerDependenciesMeta` to keep npm 7+ from auto-installing it, so the
+ * preflight does.
  *
  * One map, not one per pipeline: `vite` and `@vitejs/plugin-react` are widened to
  * the union of both branches (D10). A v6 user on Vite 7 therefore passes this
@@ -39,7 +47,6 @@ export const COMPILER_PEER_DEPS_V5: readonly string[] = COMPILER_PEER_DEPS.filte
  * warns about.
  */
 export const PEER_DEP_RANGES: Readonly<Record<string, string>> = {
-  '@babel/core': '^7.29.0 || ^8.0.0',
   '@rolldown/plugin-babel': '^0.2.0',
   '@vitejs/plugin-react': '^5 || ^6',
   'babel-plugin-react-compiler': '^1',

@@ -30,8 +30,8 @@ nothing is ever auto-installed:
 # needed to build and run scenarios:
 npm i -D vite@"^7 || ^8" playwright@"^1" babel-plugin-react-compiler@"^1"
 # needed by the Vite plugin to toggle the compiler on:
-npm i -D @vitejs/plugin-react@"^5 || ^6" @babel/core@"^7.29.0"
-# ...and on @vitejs/plugin-react v6 only, which has no Babel pipeline of its own:
+npm i -D @vitejs/plugin-react@"^5 || ^6"
+# ...plus, on @vitejs/plugin-react v6 only:
 npm i -D @rolldown/plugin-babel@"^0.2.0"
 ```
 
@@ -40,6 +40,11 @@ whichever one you have installed — v6 (Vite 8) transforms with oxc, so the com
 runs as a Babel preset through `@rolldown/plugin-babel`; v5 (Vite 7 or 8) still has
 a Babel pipeline of its own, so the compiler goes straight into it and
 `@rolldown/plugin-babel` is not needed.
+
+`@babel/core` isn't in either list on purpose: `@rolldown/plugin-babel` requires it
+as a peer of its own and `@vitejs/plugin-react` v5 depends on it outright, so it
+arrives with whichever of those you install — this tool neither owns that
+constraint nor re-checks it.
 
 They are declared as **optional** peer dependencies so npm never installs them
 behind your back — which also means npm never checks their versions, so the
