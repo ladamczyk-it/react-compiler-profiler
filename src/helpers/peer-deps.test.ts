@@ -1,45 +1,34 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { createFakeProject, installFake as installFakeInto } from '../test-support/fake-project.ts';
+
 import {
   assertPeerDeps,
   COMPILER_PEER_DEPS,
+  COMPILER_PEER_DEPS_V5,
   findMissingPeerDeps,
   findUnsupportedPeerDeps,
   PEER_DEP_RANGES,
+  readPeerDepMajor,
   REQUIRED_PEER_DEPS,
 } from './peer-deps.ts';
 
 let root: string;
 
 beforeEach(() => {
-  // A temp dir has no node_modules above it, so nothing resolves unless this
-  // test puts it there — the real repo's own dependencies stay out of reach.
-  root = mkdtempSync(join(tmpdir(), 'profiler-peer-deps-'));
+  root = createFakeProject();
 });
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/** The lowest version `name`'s declared range accepts, so fakes pass unnoticed. */
-const supportedVersion = (name: string): string => {
-  const [comparator = '^1'] = (PEER_DEP_RANGES[name] ?? '^1').split('||');
-  const [major = '1', minor = '0', patch = '0'] = comparator.trim().replace('^', '').split('.');
-
-  return `${major}.${minor}.${patch}`;
-};
-
 /** Installs a resolvable stand-in for `name` into the fixture's node_modules. */
-const installFake = (name: string, version = supportedVersion(name)): void => {
-  const dir = join(root, 'node_modules', name);
-
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version, main: 'index.js' }));
-  writeFileSync(join(dir, 'index.js'), 'module.exports = {};');
+const installFake = (name: string, version?: string): void => {
+  installFakeInto(root, name, version);
 };
 
 /** Installs every package in `names` at a version its range accepts. */
@@ -98,6 +87,33 @@ describe('findMissingPeerDeps', () => {
     ]);
     expect(findMissingPeerDeps(root, COMPILER_PEER_DEPS)).toStrictEqual([...COMPILER_PEER_DEPS]);
   });
+
+  it('drops @rolldown/plugin-babel from the plugin-react v5 chain', () => {
+    // v5 still has its own Babel pipeline, so there is nothing to bolt one on with.
+    expect(COMPILER_PEER_DEPS_V5).toStrictEqual([
+      '@vitejs/plugin-react',
+      '@babel/core',
+      'babel-plugin-react-compiler',
+    ]);
+  });
+});
+
+describe('readPeerDepMajor', () => {
+  it('reads the installed major', () => {
+    installFake('@vitejs/plugin-react', '5.2.0');
+
+    expect(readPeerDepMajor(root, '@vitejs/plugin-react')).toBe(5);
+  });
+
+  it('is undefined when the package does not resolve', () => {
+    expect(readPeerDepMajor(root, '@vitejs/plugin-react')).toBeUndefined();
+  });
+
+  it('is undefined when the version cannot be read as a number', () => {
+    installFake('@vitejs/plugin-react', 'workspace:*');
+
+    expect(readPeerDepMajor(root, '@vitejs/plugin-react')).toBeUndefined();
+  });
 });
 
 describe('findUnsupportedPeerDeps', () => {
@@ -109,10 +125,10 @@ describe('findUnsupportedPeerDeps', () => {
 
   it('reports a major below the range', () => {
     installAll(REQUIRED_PEER_DEPS);
-    installFake('vite', '7.1.2');
+    installFake('vite', '6.3.5');
 
     expect(findUnsupportedPeerDeps(root)).toStrictEqual([
-      { installed: '7.1.2', name: 'vite', range: '^8' },
+      { installed: '6.3.5', name: 'vite', range: '^7 || ^8' },
     ]);
   });
 
@@ -216,18 +232,18 @@ describe('assertPeerDeps', () => {
 
   it('names the unsupported version and the range it has to satisfy', () => {
     installAll(REQUIRED_PEER_DEPS);
-    installFake('vite', '7.1.2');
+    installFake('vite', '6.3.5');
 
     expect(() => {
       assertPeerDeps(root);
-    }).toThrow('Unsupported peer dependency versions: vite 7.1.2 (needs ^8).');
+    }).toThrow('Unsupported peer dependency versions: vite 6.3.5 (needs ^7 || ^8).');
     expect(() => {
       assertPeerDeps(root);
-    }).toThrow('npm i -D vite@"^8"');
+    }).toThrow('npm i -D vite@"^7 || ^8"');
   });
 
   it('reports a missing package and an unsupported one in the same throw', () => {
-    installFake('vite', '7.1.2');
+    installFake('vite', '6.3.5');
     installFake('playwright');
 
     const message = (): string => {
@@ -241,7 +257,7 @@ describe('assertPeerDeps', () => {
     };
 
     expect(message()).toContain('Missing required peer dependencies: babel-plugin-react-compiler');
-    expect(message()).toContain('Unsupported peer dependency versions: vite 7.1.2');
+    expect(message()).toContain('Unsupported peer dependency versions: vite 6.3.5');
   });
 
   it('checks only the package list it is given', () => {

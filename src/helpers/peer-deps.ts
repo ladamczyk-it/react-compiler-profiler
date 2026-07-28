@@ -18,18 +18,33 @@ export const COMPILER_PEER_DEPS = [
 ] as const;
 
 /**
+ * The same chain for `@vitejs/plugin-react` **v5**, which still carries its own
+ * Babel pipeline: the compiler plugs straight into it through the `api.reactBabel`
+ * hook, so `@rolldown/plugin-babel` is not involved — see D10.
+ */
+export const COMPILER_PEER_DEPS_V5: readonly string[] = COMPILER_PEER_DEPS.filter(
+  (name) => name !== '@rolldown/plugin-babel'
+);
+
+/**
  * The range each peer must satisfy, character-for-character the same strings as
  * `peerDependencies` in this package's `package.json` — a test pins the two
  * together. npm enforces none of them, because every peer is declared
  * **optional** to keep npm 7+ from auto-installing it, so the preflight does.
+ *
+ * One map, not one per pipeline: `vite` and `@vitejs/plugin-react` are widened to
+ * the union of both branches (D10). A v6 user on Vite 7 therefore passes this
+ * check — `@vitejs/plugin-react` v6's own `vite: ^8` peer is what reports that,
+ * and splitting the map per branch to catch it would buy a duplicate npm already
+ * warns about.
  */
 export const PEER_DEP_RANGES: Readonly<Record<string, string>> = {
   '@babel/core': '^7.29.0 || ^8.0.0',
   '@rolldown/plugin-babel': '^0.2.0',
-  '@vitejs/plugin-react': '^6',
+  '@vitejs/plugin-react': '^5 || ^6',
   'babel-plugin-react-compiler': '^1',
   playwright: '^1',
-  vite: '^8',
+  vite: '^7 || ^8',
 };
 
 /** A peer that resolves but whose installed version is outside its range. */
@@ -171,6 +186,17 @@ const readPeerDepVersion = (root: string, pkg: string): string | undefined => {
   }
 
   return undefined;
+};
+
+/**
+ * The installed major of `pkg` under `root` — how the Vite plugin picks its
+ * pipeline. `undefined` when `pkg` neither resolves nor spells out a version;
+ * callers treat that as "unknown", not as a specific major.
+ */
+export const readPeerDepMajor = (root: string, pkg: string): number | undefined => {
+  const installed = readPeerDepVersion(root, pkg);
+
+  return installed === undefined ? undefined : parseVersion(installed)?.version[0];
 };
 
 /**

@@ -23,9 +23,13 @@ shared runners.
 3. **Peer deps present in the target project** at a supported version (never
    auto-installed — preflight throws with the exact command if one is missing or
    out of range; they are optional peers, so npm checks neither):
-   - Always: `vite@^8`, `playwright@^1`, `babel-plugin-react-compiler@^1`
-   - For the compiler-on build: `@vitejs/plugin-react@^6`,
-     `@rolldown/plugin-babel@^0.2.0`, `@babel/core@^7.29.0 || ^8.0.0`
+   - Always: `vite@^7 || ^8`, `playwright@^1`, `babel-plugin-react-compiler@^1`
+   - For the compiler-on build: `@vitejs/plugin-react@^5 || ^6`,
+     `@babel/core@^7.29.0 || ^8.0.0`
+   - **On `@vitejs/plugin-react` v6 only:** `@rolldown/plugin-babel@^0.2.0`. v6
+     transforms with oxc and has no Babel pipeline, so the compiler needs one bolted
+     on; v5 has its own and the plugin uses that instead. The error message names
+     the right set for the version that is installed.
 4. **Playwright's browser binary**, installed once with
    `npx playwright install chromium-headless-shell`. Scenarios run in headless
    Chromium and nothing else, so the four extra packages the bare

@@ -50,8 +50,18 @@ any session.**
 > the `ports.ts` deletion / `components` field. None blocks release, but none has had
 > an independent read; the suggested reading order is still below the table.
 >
-> **M12 (per-component metrics) is the only post-v1 milestone** — a stretch goal,
-> spike first, do not open as an implementation task.
+> **M13 shipped 2026-07-28** (unreleased — it is in `master`, not in 1.0.0).
+> `reactCompilerToggle()` now branches on the installed `@vitejs/plugin-react`
+> major: v6 keeps D7's `@rolldown/plugin-babel` route, v5 goes through that
+> version's own `api.reactBabel` hook, which also buys **Vite 7** (D10). Peer ranges
+> widened to `vite: ^7 || ^8` and `@vitejs/plugin-react: ^5 || ^6` in **both**
+> `PEER_DEP_RANGES` and `package.json` — a test pins those two together, so they
+> move as a pair or the suite fails. Read M13's "built differently" note before
+> touching it: **no committed test drives the v5 path against a real
+> plugin-react**, only against the branch.
+>
+> **M12 (per-component metrics) is the only milestone still open** — a stretch
+> goal, spike first, do not open as an implementation task.
 >
 > **The tool works end to end.** `profile()` runs config → preflight → build ×2 →
 > serve+run ×2 → diff → coverage → variance → `report.json` **and** `report.html`,
@@ -82,7 +92,9 @@ any session.**
 >   fixture's `profiler.config.js` is listed there because cosmiconfig loads it at
 >   runtime and no import ever points at it.
 > - **`src/test-support/fixture.ts`** now owns `FIXTURE_ROOT` for every suite that
->   touches the demo app; don't recompute it per file.
+>   touches the demo app; don't recompute it per file. **`fake-project.ts`** next to
+>   it owns the other half — a temp root with fake `node_modules`, shared by
+>   `peer-deps.test.ts` and `vite.test.ts`.
 > - **Run the built binary, not just the tests.** `npm run smoke` exists because a
 >   packaging bug made `bin/cli.js` unrunnable for three milestones without a
 >   single test noticing — see § Packaging defect.
@@ -126,17 +138,18 @@ Suggested reading order, by risk: `run/metrics.ts` → `report/coverage.ts` →
 
 Settled at planning time — don't relitigate without a reason.
 
-| #   | Decision                  | Choice                                                                           | Why                                                                                                |
-| --- | ------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                           | One repo, one release, no version skew between CLI and plugin                                      |
-| D2  | Config validation         | Hand-rolled validator, no `zod`                                                  | Zero added runtime deps, precise error messages, matches `../structurelint`                        |
-| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                    | Genuinely self-contained report; bar charts don't need a library                                   |
-| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                      | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker                   |
-| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                     | Safe for parallel runs; resolves plan open question §10                                            |
-| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                           | Robust to outliers without discarding data silently; resolves §10                                  |
-| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below            |
-| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork` | The only mechanism that works on an **unmodified** production React app — see below                |
-| D9  | Component discovery       | Text scan of the app's `.jsx`/`.tsx` for exported PascalCase bindings            | Coverage needs a denominator; a precise one needs a parser this package refuses to add — see below |
+| #   | Decision                  | Choice                                                                                    | Why                                                                                                                    |
+| --- | ------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| D1  | Vite plugin packaging     | Subpath export `/vite` in this package                                                    | One repo, one release, no version skew between CLI and plugin                                                          |
+| D2  | Config validation         | Hand-rolled validator, no `zod`                                                           | Zero added runtime deps, precise error messages, matches `../structurelint`                                            |
+| D3  | HTML report charts        | Hand-rolled inline SVG, no `chart.js`/`uPlot`                                             | Genuinely self-contained report; bar charts don't need a library                                                       |
+| D4  | v1 metric scope           | Page-level only (paint, load, render count)                                               | Per-component attribution is an unsolved spike — stretch goal M12, not a blocker                                       |
+| D5  | Port allocation           | Ephemeral / dynamically allocated free ports                                              | Safe for parallel runs; resolves plan open question §10                                                                |
+| D6  | Multi-run aggregation     | Median by default, `--aggregate=mean\|median\|trimmed`                                    | Robust to outliers without discarding data silently; resolves §10                                                      |
+| D7  | Compiler toggle mechanism | `@rolldown/plugin-babel` + `reactCompilerPreset()`, Vite 8 / plugin-react 6 only          | plugin-react v6 transforms with oxc and has **no** Babel pipeline to add to — see below                                |
+| D8  | Render-count mechanism    | Stub DevTools hook injected pre-navigation; tally fibers flagged `PerformedWork`          | The only mechanism that works on an **unmodified** production React app — see below                                    |
+| D9  | Component discovery       | Text scan of the app's `.jsx`/`.tsx` for exported PascalCase bindings                     | Coverage needs a denominator; a precise one needs a parser this package refuses to add — see below                     |
+| D10 | Toggle pipeline selection | Branch on the installed `@vitejs/plugin-react` major — v5 via `api.reactBabel`, v6 per D7 | Supersedes D7's "v6 only": v5 keeps its own Babel pipeline **and** accepts Vite 7, so one branch buys both — see below |
 
 ---
 
@@ -190,6 +203,7 @@ fixtures/
 | M10 | Determinism hardening            | S    | Sonnet         | G8   | **done** |
 | M11 | Docs & release readiness         | M    | Haiku + Opus   | G8   | **done** |
 | M12 | _Stretch:_ per-component metrics | XL   | Opus           | G9   | todo     |
+| M13 | Vite 7 / plugin-react v5 support | M    | Opus           | G10  | **done** |
 
 **Sizes:** S ≈ one short session · M ≈ one session · L ≈ one full session or two ·
 XL ≈ multi-session, spike first.
@@ -225,17 +239,18 @@ enough to read directly.
 A gate runs after a **logically connected group** of items, not after every file —
 gating a half-wired module wastes tokens on churn.
 
-| Gate | Runs after | What runs                                                                                                |
-| ---- | ---------- | -------------------------------------------------------------------------------------------------------- |
-| G1   | M1         | `testing-gate` on `format.ts`, `cli.ts` → then `qoq gate`                                                |
-| G2   | M2 + M3    | `testing-gate` on `config.ts`, `helpers/*` → then `qoq gate`                                             |
-| G3   | M4         | `qoq gate` on `vite.ts` + build config (plugin behaviour is covered by M5's integration tests)           |
-| G4   | M5         | `testing-gate` on `build/*` → then `qoq gate`                                                            |
-| G5   | M6         | `testing-gate` on `run/*` (integration, against `fixtures/demo-app`) → then `qoq gate`                   |
-| G6   | M7 + M8    | `testing-gate` on `helpers/stats.ts`, `report/diff.ts`, `report/json.ts`, `profile.ts` → then `qoq gate` |
-| G7   | M9         | `testing-gate` on `report/svg.ts`, `report/html.ts` → then `qoq gate`                                    |
-| G8   | M10 + M11  | full `npm run qoq:check && npm test && npm run build`                                                    |
-| G9   | M12        | `testing-gate` → `qoq gate`                                                                              |
+| Gate | Runs after | What runs                                                                                                                      |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| G1   | M1         | `testing-gate` on `format.ts`, `cli.ts` → then `qoq gate`                                                                      |
+| G2   | M2 + M3    | `testing-gate` on `config.ts`, `helpers/*` → then `qoq gate`                                                                   |
+| G3   | M4         | `qoq gate` on `vite.ts` + build config (plugin behaviour is covered by M5's integration tests)                                 |
+| G4   | M5         | `testing-gate` on `build/*` → then `qoq gate`                                                                                  |
+| G5   | M6         | `testing-gate` on `run/*` (integration, against `fixtures/demo-app`) → then `qoq gate`                                         |
+| G6   | M7 + M8    | `testing-gate` on `helpers/stats.ts`, `report/diff.ts`, `report/json.ts`, `profile.ts` → then `qoq gate`                       |
+| G7   | M9         | `testing-gate` on `report/svg.ts`, `report/html.ts` → then `qoq gate`                                                          |
+| G8   | M10 + M11  | full `npm run qoq:check && npm test && npm run build`                                                                          |
+| G9   | M12        | `testing-gate` → `qoq gate`                                                                                                    |
+| G10  | M13        | `testing-gate` on `vite.ts` + `helpers/peer-deps.ts` (no M4-style follow-on milestone to defer to this time) → then `qoq gate` — **PASS 2026-07-28** |
 
 **Rule:** a milestone is not `done` until its gate is green. If a gate fails, fix
 before moving on — never carry a red gate into the next milestone.
@@ -356,6 +371,11 @@ Consequences, all already applied:
 - **Supported stack is Vite 8 + `@vitejs/plugin-react` 6 only.** Supporting the v4
   Babel pipeline as well would roughly double the plugin's surface; nobody asked for
   it, so it is not built. Revisit only if a real consumer is on v4.
+  → **Superseded by D10** (M13, 2026-07-28): v5 is supported too. The "double the
+  surface" estimate was wrong by an order of magnitude — the v5 branch is one
+  `readPeerDepMajor` call and a nine-line plugin object, because `api.reactBabel`
+  does the work `@rolldown/plugin-babel` has to be wired up to do. The rest of this
+  section still describes the v6 path exactly.
 
 ---
 
@@ -591,12 +611,76 @@ implementation task.
 
 ---
 
+### M13 — Vite 7 / plugin-react v5 support · M · G10 · post-v1 · **done**
+
+D7 chose "Vite 8 / plugin-react 6 only" and explicitly flagged the alternative:
+"revisit only if a real consumer is on v4." No consumer had asked; this milestone
+was scoped ahead of one, on the strength of "broad support" as a stated product
+goal, and built on 2026-07-28 on the user's "proceed with plan" — the caveat
+stands recorded: **nothing here was pulled by a real user's need.**
+
+`@vitejs/plugin-react` v5 still carries the old Babel pipeline `@vitejs/plugin-react`
+v6 dropped: a `babel` option and an `api.reactBabel` hook other plugins can use to
+mutate the babel config react() will run. v6 has neither — hence D7's
+`@rolldown/plugin-babel` + `reactCompilerPreset()` detour. Confirmed against the
+published `@vitejs/plugin-react@5.2.0` type defs and npm's peer metadata: v5's own
+`peerDependencies` are `"vite": "^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0"`, so pinning
+`@vitejs/plugin-react` back to v5 is what actually buys Vite 7 support — widening
+this package's own `vite` peer range alone would not, since v6 rejects Vite 7.
+
+| #    | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Size | Owner  | Status                    |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------ | ------------------------- |
+| 13.1 | `src/vite.ts` — sniff the installed `@vitejs/plugin-react` major (read its `package.json` from the target root, already resolvable the way `peer-deps.ts` resolves others); branch `reactCompilerToggle`. v6 path unchanged. v5 path imports `babel-plugin-react-compiler` directly (no `@rolldown/plugin-babel`, no `reactCompilerPreset`) and returns a plugin whose `api.reactBabel(babelConfig)` hook pushes `['babel-plugin-react-compiler', presetOptions]` into `babelConfig.plugins`. | M    | Opus   | **done**                  |
+| 13.2 | `src/helpers/peer-deps.ts` — split `COMPILER_PEER_DEPS` into two range sets keyed by the v13.1 branch (v6 set unchanged; v5 set drops `@rolldown/plugin-babel`, widens `vite` to include `^7`, keeps `@babel/core`/`babel-plugin-react-compiler`). `assertPeerDeps`'s signature already takes an explicit list — no interface change.                                                                                                                                                         | S    | Sonnet | **done**, narrower        |
+| 13.3 | `package.json` — widen `peerDependencies`: `vite` to `^7 \|\| ^8`, `@vitejs/plugin-react` to `^5 \|\| ^6`; `@rolldown/plugin-babel` stays optional, v6-path-only.                                                                                                                                                                                                                                                                                                                             | XS   | Haiku  | **done**                  |
+| 13.4 | Tests — new `src/vite.test.ts` (none exists today; D7's acceptance was verified by hand) covering both branches against mocked modules, plus `peer-deps.test.ts` cases for the v5 range set.                                                                                                                                                                                                                                                                                                  | S    | Sonnet | **done**                  |
+| 13.5 | Fixture check — by-hand verification against a `vite@7` + `@vitejs/plugin-react@5` install, same evidence shape as D7's acceptance note (module count / bundle size / rewritten signature present only in the on-build). Default to reusing `fixtures/demo-app` with swapped lockfile versions rather than a second fixture tree — open only if the shared fixture can't express both pipelines at once.                                                                                      | S    | Haiku  | **done**, scratch project |
+| 13.6 | Docs — record the outcome as **D10** in § Locked decisions (supersedes D7's "only" framing without deleting the historical reasoning); update Resume-here.                                                                                                                                                                                                                                                                                                                                    | XS   | Opus   | **done**                  |
+
+**What was built differently from the scope above.** Three deviations, all
+narrowing:
+
+- **13.2 is one range map, not two.** `PEER_DEP_RANGES` stayed flat and widened to
+  the union (`vite: ^7 || ^8`, `@vitejs/plugin-react: ^5 || ^6`); only the
+  **package list** forks, as `COMPILER_PEER_DEPS_V5`. Two maps would have meant
+  duplicating four unchanged ranges and breaking the character-for-character
+  package.json pin test to catch one case — a v6 user on Vite 7 — that
+  `@vitejs/plugin-react` v6's own `vite: ^8` peer already reports. Documented in
+  the `PEER_DEP_RANGES` doc comment.
+- **13.1 pushes the plugin name, not an imported module.** Babel resolves
+  `'babel-plugin-react-compiler'` from the build's cwd, i.e. the target project —
+  the same place an import would have found it, minus the CJS interop.
+- **13.5 used a throwaway project, not `fixtures/demo-app`.** The fixture pins
+  `root` at the repo so it resolves the repo's own v6 chain; expressing v5 there
+  meant a second lockfile in a directory that deliberately has no `package.json`.
+  A scratch install of `vite@7` + `@vitejs/plugin-react@5.2.0` consuming the built
+  `lib/vite.mjs` proved the same thing and left no fixture to maintain. **The
+  committed suite therefore never exercises the v5 path against a real
+  plugin-react** — `vite.test.ts` covers the branch, not v5's hook contract. If v5
+  support ever needs to be regression-proof, that scratch project is the thing to
+  promote into a fixture.
+
+Delegation: none. Everything ran in the orchestrating session — the surface was
+four files and the session's tool policy has agent spawning off. The cost note
+below stands for milestones that do fan out.
+
+**Acceptance — met 2026-07-28.** Against `vite@7.3.6` + `@vitejs/plugin-react@5.2.0`
+with the fixture's own app: **32 → 37 modules**, **559.71 → 563.48 kB**, and
+`const ExpensiveList = ({ items, onSelect }) =>` in the off-build vs
+`const ExpensiveList = (t0) => { const $ = compilerRuntimeExports.c(7);` in the
+on-build — same evidence shape as D7. `enabled: true` against a v5 root missing the
+chain throws `npm i -D @babel/core babel-plugin-react-compiler`, with no
+`@rolldown/plugin-babel` in it.
+
+---
+
 ## Session log
 
 Newest first. One line per session: what shipped, what gate ran, where it stopped.
 
 | Date       | Shipped                                                                                                                                                                                                                                                                                     | Gate                                                                                                                       | Stopped at |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 2026-07-28 | **M13 + D10** — `reactCompilerToggle()` branches on the installed `@vitejs/plugin-react` major (v5 → its own `api.reactBabel` hook, v6 → D7's route), `COMPILER_PEER_DEPS_V5` + `readPeerDepMajor`, peer ranges widened to `vite ^7 \|\| ^8` / `plugin-react ^5 \|\| ^6`, `test-support/fake-project.ts` extracted, new `src/vite.test.ts`; 9 new tests, 302 total. Verified by hand against a real `vite@7.3.6` + `plugin-react@5.2.0` build | G10 **PASS** (`qoq --check`, 302/302, build, smoke) | M12 (stretch) |
 | 2026-07-25 | **v1.0.0 released** — committed the variance + preflight work, pointed `release.config.js` at `master` (it named `main`), reworded a commit body whose `high-variance` parsed as a `GH-` issue ref, dry-ran, then `publish:full`: npm, tag `v1.0.0`, GitHub release                         | pre-push **PASS** (`qoq --check`, 293/293, build, smoke)                                                                   | Post-v1    |
 | 2026-07-25 | Preflight hardening — `vite` added to `REQUIRED_PEER_DEPS` (`build.ts` imports it at module scope), plus `PEER_DEP_RANGES` + `findUnsupportedPeerDeps` so optional peers get a version check npm never runs; README/AGENTS updated; 15 new tests, 293 total                                 | `qoq --check` + `tsc` clean; Playwright browsers not installed locally, so `runner`/`metrics`/`profile` suites did not run | v1 release |
 | 2026-07-25 | **M10 + M11** — variance warnings (`stats.coefficientOfVariation`, `report/variance.ts`, `warnings` on the result), aggregate-changes-numbers test, README/AGENTS/CLAUDE/package docs; 20 new tests, 278 total. User approved flagged-semantics live. `.react-compiler-profiler` gitignored | G8 **PASS**                                                                                                                | v1 release |

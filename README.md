@@ -28,10 +28,18 @@ nothing is ever auto-installed:
 
 ```bash
 # needed to build and run scenarios:
-npm i -D vite@"^8" playwright@"^1" babel-plugin-react-compiler@"^1"
+npm i -D vite@"^7 || ^8" playwright@"^1" babel-plugin-react-compiler@"^1"
 # needed by the Vite plugin to toggle the compiler on:
-npm i -D @vitejs/plugin-react@"^6" @rolldown/plugin-babel@"^0.2.0" @babel/core@"^7.29.0"
+npm i -D @vitejs/plugin-react@"^5 || ^6" @babel/core@"^7.29.0"
+# ...and on @vitejs/plugin-react v6 only, which has no Babel pipeline of its own:
+npm i -D @rolldown/plugin-babel@"^0.2.0"
 ```
+
+Both `@vitejs/plugin-react` majors work, and the plugin picks its pipeline from
+whichever one you have installed — v6 (Vite 8) transforms with oxc, so the compiler
+runs as a Babel preset through `@rolldown/plugin-babel`; v5 (Vite 7 or 8) still has
+a Babel pipeline of its own, so the compiler goes straight into it and
+`@rolldown/plugin-babel` is not needed.
 
 They are declared as **optional** peer dependencies so npm never installs them
 behind your back — which also means npm never checks their versions, so the
