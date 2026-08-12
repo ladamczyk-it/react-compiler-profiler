@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.1.0...v1.1.1) (2026-08-12)
+
+
+### Bug Fixes
+
+* packages bump + rolldown migration ([59d08de](https://github.com/ladamczyk-it/react-compiler-profiler/commit/59d08ded4579cf1c250e04b55d08e6aabfe46dd0))
+
 # [1.1.0](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.0.0...v1.1.0) (2026-07-28)
 
 
