@@ -17,7 +17,7 @@ _using_ the tool. `CLAUDE.md` is for _developing_ it. Don't mix them up.
 ## Commands
 
 ```bash
-npm run build          # src/ → bin/ + lib/ (rimraf + rollup ×3 + chmod)
+npm run build          # src/ → bin/ + lib/ (rimraf + rolldown + tsc d.ts + chmod)
 npm run dev            # build then run the CLI
 npm test               # vitest run
 npm run qoq:check      # ESLint + Prettier + knip + jscpd
@@ -33,14 +33,19 @@ which is headless, which is the shell build. Without it the `runner`, `metrics` 
 
 ## Package shape
 
-Three entry points, three rollup outputs, one package. All `dependencies` stay
-external; the build runs Rollup only — no standalone `tsc`.
+Three entry points, one `rolldown.config.js` (two configs: lib + bin), one package.
+All `dependencies` and `peerDependencies` stay external — plus
+`@rolldown/plugin-babel`, which `src/vite.ts` imports dynamically and which is a
+devDependency here, so it must be named or it gets bundled. Declarations come from
+`tsc --emitDeclarationOnly` (rolldown emits no d.ts); `rootDir: "."` is what puts
+them under `lib/src/`, where `exports.types` points. Same setup as
+`../structurelint` and `../skillslint`.
 
-| Source         | Output                                   | Built by           |
-| -------------- | ---------------------------------------- | ------------------ |
-| `src/cli.ts`   | `bin/cli.js` (shebang, bundled+terser)   | `rollup.bin.js`    |
-| `src/index.ts` | `lib/index.{mjs,cjs}` + `lib/src/*.d.ts` | `rollup.config.js` |
-| `src/vite.ts`  | `lib/vite.{mjs,cjs}` + d.ts              | `rollup.config.js` |
+| Source         | Output                                   | Config entry                          |
+| -------------- | ---------------------------------------- | ------------------------------------- |
+| `src/cli.ts`   | `bin/cli.js` (shebang, minified)         | second config in `rolldown.config.js` |
+| `src/index.ts` | `lib/index.{mjs,cjs}` + `lib/src/*.d.ts` | first config in `rolldown.config.js`  |
+| `src/vite.ts`  | `lib/vite.{mjs,cjs}` + d.ts              | first config in `rolldown.config.js`  |
 
 ## Layer rules
 

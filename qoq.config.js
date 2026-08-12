@@ -25,12 +25,10 @@ export default {
       './fixtures/demo-app/profiler.config.js',
     ],
     project: ['./src/**/*.{js,ts}', './fixtures/**/*.{js,jsx}'],
-    ignore: ['**/rollup.*.js', '**/vitest.config.js', 'eslint.config.js', 'qoq.config.js'],
+    ignore: ['**/rolldown.config.js', '**/vitest.config.js', 'eslint.config.js', 'qoq.config.js'],
     ignoreDependencies: [
       // build specific
-      '@rollup/*',
-      'rollup-*',
-      'esbuild',
+      'rolldown',
       'dotenv',
       // package specific
       '@commitlint/cli',
