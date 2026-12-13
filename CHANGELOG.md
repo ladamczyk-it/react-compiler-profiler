@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.1.1...v1.1.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* sync with cli-template, narrow Vite 8 scope, drop peer-deps checks and add usage stats ([d433e2d](https://github.com/ladamczyk-it/react-compiler-profiler/commit/d433e2da4f900824ad3d69400e9523f1e36c0b91))
+
 ## [1.1.1](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.1.0...v1.1.1) (2026-08-12)
 
 
