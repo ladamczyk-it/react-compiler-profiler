@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.1.2...v1.1.3) (2026-12-13)
+
+
+### Bug Fixes
+
+* allow @rolldown/plugin-babel ^0.2.0 || ^0.3.0 peer range ([0f1bb01](https://github.com/ladamczyk-it/react-compiler-profiler/commit/0f1bb0133b578005e59d7bcc4514ba3b280f0f13))
+
 ## [1.1.2](https://github.com/ladamczyk-it/react-compiler-profiler/compare/v1.1.1...v1.1.2) (2026-12-13)
 
 
