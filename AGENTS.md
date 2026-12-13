@@ -28,9 +28,9 @@ shared runners.
 3. **Peer deps present in the target project** at a supported version (`npm`
    resolves and enforces them at install time; this tool never installs anything
    itself).
-   - **Shared peers:** `babel-plugin-react-compiler@^1.0.0`, `playwright@^1.62.1`.
-   - **Vite peers (optional):** `vite@^8`, `@vitejs/plugin-react@^6`,
+   - **Shared peers:** `babel-plugin-react-compiler@^1.0.0`, `playwright@^1.62.1`,
      `@rolldown/plugin-babel@^0.2.0 || ^0.3.0`.
+   - **Vite peers (optional):** `vite@^8`, `@vitejs/plugin-react@^6`.
    - **Docusaurus peer (optional):** `@docusaurus/core@^3.10.0`.
    - **Never `@babel/core`** — `@rolldown/plugin-babel` (Vite) and `@docusaurus/core`
      (Docusaurus) provide it directly.

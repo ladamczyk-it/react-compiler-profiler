@@ -120,9 +120,6 @@
     "@react-router/serve": {
       "optional": true
     },
-    "@rolldown/plugin-babel": {
-      "optional": true
-    },
     "@vitejs/plugin-react": {
       "optional": true
     },

@@ -22,18 +22,24 @@ npm i -D @ladamczyk/react-compiler-profiler
 ```
 
 The tool resolves its peer packages **from your project** rather than bundling them, so
-it always profiles against your app's own versions. `babel-plugin-react-compiler` and
-`playwright` are required peer dependencies; the bundler-specific peers are declared
-optional so you only need the ones for your bundler:
+it always profiles against your app's own versions. `@rolldown/plugin-babel`,
+`babel-plugin-react-compiler`, and `playwright` are required peer dependencies; the
+remaining framework peers are declared optional so you only need the ones for your
+bundler:
 
 ```
 babel-plugin-react-compiler  ^1.0.0                 playwright                  ^1.62.1
-vite                        ^8 (optional)           @vitejs/plugin-react        ^6 (optional)
-@rolldown/plugin-babel      ^0.2.0 || ^0.3.0 (opt.) @docusaurus/core            ^3.10.0 (optional)
+@rolldown/plugin-babel      ^0.2.0 || ^0.3.0        vite                        ^8 (optional)
+@vitejs/plugin-react        ^6 (optional)           @docusaurus/core            ^3.10.0 (optional)
 @react-router/dev           ^7 || ^8 (optional)     @react-router/serve         ^7 || ^8 (optional)
 ```
 
-For Vite and React Router apps, ensure `@rolldown/plugin-babel` (and `@vitejs/plugin-react` if not already in your project) is installed alongside this package: `@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of its own, so the compiler runs as a Babel preset through `@rolldown/plugin-babel`. `@babel/core` isn't listed on purpose: `@rolldown/plugin-babel` requires it as a peer of its own, so it arrives alongside it — npm handles peer resolution and nothing is ever auto-installed by this tool.
+`@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of
+its own, so on Vite and React Router apps the compiler runs as a Babel preset through
+`@rolldown/plugin-babel` (also ensure `@vitejs/plugin-react` is installed if not
+already in your project). `@babel/core` isn't listed on purpose: `@rolldown/plugin-babel`
+requires it as a peer of its own, so it arrives alongside it — npm handles peer
+resolution and nothing is ever auto-installed by this tool.
 
 Scenarios replay in **headless Chromium**, so Playwright needs its browser binary
 once. Only the headless shell is used — skip the other four downloads:
