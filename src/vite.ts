@@ -1,32 +1,15 @@
+import {
+  COMPILER_ENV_VAR,
+  isCompilerEnabled,
+  PLUGIN_NAME,
+  toPresetOptions,
+} from './helpers/toggle.ts';
+
+import type { ICompilerPresetOptions, ICompilerToggleOptions } from './helpers/toggle.ts';
 import type { PluginOption } from 'vite';
 
-/**
- * Environment variable the profiler sets per build pass, so one unchanged
- * `vite.config` serves both halves of the comparison.
- */
-export const COMPILER_ENV_VAR = 'REACT_COMPILER_ENABLED';
-
-/** Plugin name reported by Vite, and the marker the disabled pass still contributes. */
-export const PLUGIN_NAME = 'react-compiler-toggle';
-
-/** Options for {@link reactCompilerToggle}. */
-export interface IReactCompilerToggleOptions {
-  /**
-   * Whether React Compiler runs. Defaults to `REACT_COMPILER_ENABLED === 'true'`,
-   * which is what the profiler sets — pass it explicitly only to pin one side.
-   */
-  enabled?: boolean;
-  /** `'annotation'` compiles only components marked `"use memo"`. */
-  compilationMode?: 'annotation' | 'infer' | 'all';
-  /** Target an older React; `'17'`/`'18'` switch to `react-compiler-runtime`. */
-  target?: '17' | '18' | '19';
-}
-
-/** Options forwarded to `@vitejs/plugin-react`'s `reactCompilerPreset()`. */
-interface IPresetOptions {
-  compilationMode?: 'annotation' | 'infer' | 'all';
-  target?: '17' | '18' | '19';
-}
+export { COMPILER_ENV_VAR, PLUGIN_NAME };
+export type { ICompilerToggleOptions as IReactCompilerToggleOptions };
 
 /** Shape of the two peer modules this plugin pulls from the target project. */
 interface IBabelModule {
@@ -34,23 +17,8 @@ interface IBabelModule {
 }
 
 interface IReactModule {
-  reactCompilerPreset: (options?: IPresetOptions) => unknown;
+  reactCompilerPreset: (options?: ICompilerPresetOptions) => unknown;
 }
-
-/** Builds the preset options object, omitting keys the caller didn't set. */
-const toPresetOptions = (options: IReactCompilerToggleOptions): IPresetOptions => {
-  const preset: IPresetOptions = {};
-
-  if (options.compilationMode !== undefined) {
-    preset.compilationMode = options.compilationMode;
-  }
-
-  if (options.target !== undefined) {
-    preset.target = options.target;
-  }
-
-  return preset;
-};
 
 /**
  * A named no-op so the compiler-off pass still shows this plugin in Vite's plugin
@@ -75,11 +43,9 @@ const disabledMarker: PluginOption = { name: `${PLUGIN_NAME}:disabled` };
  * ```
  */
 export const reactCompilerToggle = async (
-  options: IReactCompilerToggleOptions = {}
+  options: ICompilerToggleOptions = {}
 ): Promise<PluginOption> => {
-  const enabled = options.enabled ?? process.env[COMPILER_ENV_VAR] === 'true';
-
-  if (!enabled) {
+  if (!isCompilerEnabled(options)) {
     return disabledMarker;
   }
 

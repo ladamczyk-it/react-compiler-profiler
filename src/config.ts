@@ -13,6 +13,7 @@ import type {
   IThresholds,
   IValidationError,
   TAggregate,
+  TBundler,
 } from './types.ts';
 
 const MODULE_NAME = 'profiler';
@@ -45,6 +46,9 @@ export const DEFAULT_COOLDOWN: ICooldown = {
 
 /** Report output directory when the config and CLI don't say otherwise. */
 export const DEFAULT_OUT_DIR = '.react-compiler-profiler';
+
+/** Bundler used when the config doesn't say otherwise. */
+export const DEFAULT_BUNDLER: TBundler = 'vite';
 
 const createExplorer = () =>
   cosmiconfig(MODULE_NAME, {
@@ -130,5 +134,6 @@ export const resolveConfig = (
     aggregate: options.aggregate ?? config.aggregate ?? DEFAULT_AGGREGATE,
     outDir: resolve(root, options.out ?? config.outDir ?? DEFAULT_OUT_DIR),
     root,
+    bundler: config.bundler ?? DEFAULT_BUNDLER,
   };
 };

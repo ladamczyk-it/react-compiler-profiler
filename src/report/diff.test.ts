@@ -74,6 +74,7 @@ const config = (
   aggregate: overrides.aggregate ?? 'mean',
   outDir: 'profiler-report',
   root: '.',
+  bundler: 'vite',
 });
 
 describe('aggregateMetrics', () => {

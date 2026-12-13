@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_AGGREGATE,
+  DEFAULT_BUNDLER,
   DEFAULT_CONFIG_FILES,
   DEFAULT_COOLDOWN,
   DEFAULT_OUT_DIR,
@@ -113,6 +114,11 @@ describe('resolveConfig — defaults', () => {
     expect(resolved.cooldown).toStrictEqual(DEFAULT_COOLDOWN);
     expect(resolved.root).toBe(root);
     expect(resolved.outDir).toBe(join(root, DEFAULT_OUT_DIR));
+    expect(resolved.bundler).toBe(DEFAULT_BUNDLER);
+  });
+
+  it('preserves an explicit docusaurus bundler setting', () => {
+    expect(resolveConfig({ ...minimalConfig, bundler: 'docusaurus' }).bundler).toBe('docusaurus');
   });
 
   it('passes scenarios through untouched', () => {

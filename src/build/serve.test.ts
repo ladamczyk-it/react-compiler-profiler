@@ -122,7 +122,34 @@ describe('serve — content types', () => {
   });
 });
 
-describe('serve — SPA fallback', () => {
+describe('serve — SPA & SSG fallback', () => {
+  it('serves <route>/index.html for a directory route (SSG)', async () => {
+    const docsDir = join(dir, 'docs');
+    const docsHtml = '<!doctype html><main>Docs</main>';
+
+    mkdirSync(docsDir);
+    writeFileSync(join(docsDir, 'index.html'), docsHtml);
+
+    const trailingSlash = await fetch(`${server.baseUrl}/docs/`);
+    const bare = await fetch(`${server.baseUrl}/docs`);
+
+    expect(trailingSlash.status).toBe(200);
+    await expect(trailingSlash.text()).resolves.toBe(docsHtml);
+    expect(bare.status).toBe(200);
+    await expect(bare.text()).resolves.toBe(docsHtml);
+  });
+
+  it('serves <route>.html for an extensionless static route', async () => {
+    const aboutHtml = '<!doctype html><main>About</main>';
+
+    writeFileSync(join(dir, 'about.html'), aboutHtml);
+
+    const response = await fetch(`${server.baseUrl}/about`);
+
+    expect(response.status).toBe(200);
+    await expect(response.text()).resolves.toBe(aboutHtml);
+  });
+
   it('falls back to index.html for an unknown extensionless route', async () => {
     const response = await fetch(`${server.baseUrl}/dashboard/details`);
 

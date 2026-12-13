@@ -26,6 +26,7 @@ const configFor = (outDir: string): IResolvedConfig => ({
   aggregate: 'median',
   outDir,
   root: FIXTURE_ROOT,
+  bundler: 'vite',
 });
 
 let outDir: string;

@@ -112,11 +112,32 @@ const handleRequest = async (
     return;
   }
 
+  // Static site generators (Docusaurus) emit `<route>/index.html` or `<route>.html`.
+  if (stats?.isDirectory()) {
+    const dirIndexPath = join(requestPath, 'index.html');
+    const dirIndexStats = await statOrNull(dirIndexPath);
+
+    if (dirIndexStats?.isFile()) {
+      await sendFile(res, dirIndexPath, head);
+
+      return;
+    }
+  }
+
   // A path with a file extension that didn't resolve is a broken asset, not a
   // client-side route — 404 rather than silently serving HTML for it.
   if (extname(requestPath) !== '') {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
+
+    return;
+  }
+
+  const htmlPath = `${requestPath}.html`;
+  const htmlStats = await statOrNull(htmlPath);
+
+  if (htmlStats?.isFile()) {
+    await sendFile(res, htmlPath, head);
 
     return;
   }

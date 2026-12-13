@@ -31,6 +31,7 @@ const configFor = (outDir: string, scenarios: IScenario[], runs = 1): IResolvedC
   aggregate: 'median',
   outDir,
   root: FIXTURE_ROOT,
+  bundler: 'vite',
 });
 
 /** Mounts the dashboard, then clicks the tick button — a scenario with a real render delta. */

@@ -75,6 +75,9 @@ export interface ICooldown {
 /** How per-run metrics are collapsed into one number per scenario. */
 export type TAggregate = 'mean' | 'median' | 'trimmed';
 
+/** Supported app bundlers the profiler can build and serve. */
+export type TBundler = 'vite' | 'docusaurus';
+
 /**
  * The shape a `profiler.config.{ts,js,mjs,cjs}` file default-exports. Everything
  * except `scenarios` is optional and falls back to the documented defaults; the
@@ -93,7 +96,9 @@ export interface IProfilerConfig {
   aggregate?: TAggregate;
   /** Where `report.json` and `report.html` are written. Overridden by `--out`. */
   outDir?: string;
-  /** Vite root of the app under test, if not the cwd. */
+  /** App bundler to drive (`'vite'` or `'docusaurus'`). Defaults to `'vite'`. */
+  bundler?: TBundler;
+  /** App root directory, if not the cwd. */
   root?: string;
   /**
    * Consent for anonymous usage stats. `undefined` means "not asked yet" — the
@@ -124,6 +129,7 @@ export interface IResolvedConfig {
   aggregate: TAggregate;
   outDir: string;
   root: string;
+  bundler: TBundler;
 }
 
 /** A single problem found while validating a user config. */

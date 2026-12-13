@@ -29,6 +29,7 @@ const createTestConfig = (overrides?: Partial<IResolvedConfig>): IResolvedConfig
   aggregate: 'median',
   outDir: tempDir,
   root: '/app',
+  bundler: 'vite',
   ...overrides,
 });
 

@@ -25,6 +25,7 @@ export type {
   IValidationError,
   IWaitStep,
   TAggregate,
+  TBundler,
   TBuildVariant,
   TStatsSource,
   TStep,

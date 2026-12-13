@@ -6,6 +6,9 @@ const ACTIONS = ['goto', 'click', 'fill', 'select', 'wait'] as const;
 /** The only aggregation strategies {@link validateConfig} accepts. */
 const AGGREGATES = ['mean', 'median', 'trimmed'] as const;
 
+/** The only bundlers {@link validateConfig} accepts. */
+const BUNDLERS = ['vite', 'docusaurus'] as const;
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -190,6 +193,10 @@ const validateScalars = (config: Record<string, unknown>, errors: IValidationErr
 
   if (config.root !== undefined && !isNonEmptyString(config.root)) {
     errors.push(issue('root', 'must be a non-empty string'));
+  }
+
+  if (config.bundler !== undefined && !(BUNDLERS as readonly unknown[]).includes(config.bundler)) {
+    errors.push(issue('bundler', `must be one of: ${BUNDLERS.join(', ')}`));
   }
 
   if (config.stats !== undefined && typeof config.stats !== 'boolean') {

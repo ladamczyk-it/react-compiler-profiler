@@ -29,7 +29,7 @@ versions you already had:
 ```
 vite                        ^8               @vitejs/plugin-react         ^6
 @rolldown/plugin-babel      ^0.2.0 || ^0.3.0 babel-plugin-react-compiler  ^1.0.0
-playwright                  ^1.62.1
+playwright                  ^1.62.1          @docusaurus/core             ^3.10.0 (optional)
 ```
 
 `@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of
@@ -86,17 +86,46 @@ export default {
 npx react-compiler-profiler
 ```
 
+### Docusaurus
+
+For a Docusaurus v3 site (classic Babel or Docusaurus Faster / Rspack), wire the Docusaurus plugin in `docusaurus.config.ts` and set `bundler: 'docusaurus'` in `profiler.config.ts`:
+
+```ts
+// docusaurus.config.ts
+import { reactCompilerToggle } from '@ladamczyk/react-compiler-profiler/docusaurus';
+
+export default {
+  // ...
+  plugins: [reactCompilerToggle()],
+};
+```
+
+```ts
+// profiler.config.ts
+export default {
+  bundler: 'docusaurus',
+  scenarios: [
+    {
+      name: 'docs-navigation',
+      route: '/',
+      steps: [{ action: 'click', selector: 'a[href="/docs/"]' }],
+    },
+  ],
+};
+```
+
 ## Config reference
 
 | Field        | Type                              | Default                                                       | Meaning                                                      |
 | ------------ | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
 | `scenarios`  | `IScenario[]` (**required**)      | —                                                             | The flows to profile. At least one.                          |
+| `bundler`    | `'vite' \| 'docusaurus'`          | `'vite'`                                                      | App bundler (`vite` SPA or `docusaurus` SSG).                |
 | `thresholds` | `Partial<IThresholds>`            | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.               |
 | `cooldown`   | `Partial<ICooldown>`              | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions.      |
 | `runs`       | `number`                          | `3`                                                           | Repetitions per build, collapsed by `aggregate`.             |
 | `aggregate`  | `'mean' \| 'median' \| 'trimmed'` | `'median'`                                                    | How repetitions are collapsed into one number.               |
 | `outDir`     | `string`                          | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.           |
-| `root`       | `string`                          | cwd                                                           | Vite root of the app under test, if not the cwd.             |
+| `root`       | `string`                          | cwd                                                           | App root directory, if not the cwd.                          |
 | `stats`      | `boolean`                         | unset (asked once)                                            | Consent for [anonymous usage stats](#anonymous-usage-stats). |
 
 Each scenario has a `name`, a `route`, and ordered `steps`. There is **no custom

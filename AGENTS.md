@@ -5,7 +5,7 @@ developing the tool itself, see `CLAUDE.md`.)
 
 ## What it does
 
-Builds a Vite React app twice — React Compiler on and off — replays the same
+Builds a Vite React app or Docusaurus site twice — React Compiler on and off — replays the same
 Playwright scenarios against both, and reports the per-scenario difference in render
 counts and paint/load timings, plus which components no scenario exercised. It answers
 one question: **is React Compiler actually helping this app, and where?**
@@ -15,19 +15,22 @@ shared runners.
 
 ## Setup you must ensure before it runs
 
-1. **Vite plugin wired in** — `reactCompilerToggle()` from
-   `@ladamczyk/react-compiler-profiler/vite`, added **after** `react()` in the app's
-   Vite `plugins` array. It reads `REACT_COMPILER_ENABLED` (set by the profiler per
-   pass), so one unchanged config yields both builds.
+1. **Toggle plugin wired in**:
+   - **Vite:** `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/vite`,
+     added **after** `react()` in `vite.config`'s `plugins` array.
+   - **Docusaurus:** `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/docusaurus`
+     added to `docusaurus.config`'s `plugins` array, with `bundler: 'docusaurus'` in `profiler.config`.
+     Both read `REACT_COMPILER_ENABLED` (set by the profiler per pass), so one unchanged config yields both builds.
 2. **A `profiler.config.{ts,js,mjs,cjs}`** at the project root (auto-discovered).
 3. **Peer deps present in the target project** at a supported version (`npm`
    resolves and enforces them at install time; this tool never installs anything
    itself).
-   - **Declared peers:** `vite@^8`, `@vitejs/plugin-react@^6`,
-     `@rolldown/plugin-babel@^0.2.0 || ^0.3.0`, `babel-plugin-react-compiler@^1.0.0`,
-     `playwright@^1.62.1`.
-   - **Never `@babel/core`** — `@rolldown/plugin-babel` peers it directly, so it
-     comes with it.
+   - **Shared peers:** `babel-plugin-react-compiler@^1.0.0`, `playwright@^1.62.1`.
+   - **Vite peers (optional):** `vite@^8`, `@vitejs/plugin-react@^6`,
+     `@rolldown/plugin-babel@^0.2.0 || ^0.3.0`.
+   - **Docusaurus peer (optional):** `@docusaurus/core@^3.10.0`.
+   - **Never `@babel/core`** — `@rolldown/plugin-babel` (Vite) and `@docusaurus/core`
+     (Docusaurus) provide it directly.
 4. **Playwright's browser binary**, installed once with
    `npx playwright install chromium-headless-shell`. Scenarios run in headless
    Chromium and nothing else, so the four extra packages the bare
@@ -57,7 +60,8 @@ shared runners.
   runs?: number,                        // default 3
   aggregate?: 'mean' | 'median' | 'trimmed', // default 'median'
   outDir?: string,                      // default '.react-compiler-profiler'
-  root?: string,                        // Vite root, if not cwd
+  root?: string,                        // App root, if not cwd
+  bundler?: 'vite' | 'docusaurus',      // default 'vite'
   stats?: boolean,                      // anonymous usage stats; unset = the CLI asks once
 }
 ```

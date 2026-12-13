@@ -1,10 +1,13 @@
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
-import { build } from 'vite';
-
-import { COMPILER_ENV_VAR } from '../vite.ts';
+import { COMPILER_ENV_VAR } from '../helpers/toggle.ts';
 
 import type { IBuildOutput, IBuildOutputs, IResolvedConfig, TBuildVariant } from '../types.ts';
+
+const execFileAsync = promisify(execFile);
 
 /** Directory name each variant is built into, under `<outDir>/builds/`. */
 export const BUILD_DIR_NAMES: Record<TBuildVariant, string> = {
@@ -14,9 +17,7 @@ export const BUILD_DIR_NAMES: Record<TBuildVariant, string> = {
 
 /**
  * Sets {@link COMPILER_ENV_VAR} for the duration of `fn`, restoring the previous
- * value afterwards — including restoring "was not set" by deleting the key. Vite
- * re-evaluates the target project's config on every `build()` call, which is what
- * lets the same env var toggle the plugin between passes.
+ * value afterwards — including restoring "was not set" by deleting the key.
  */
 const withCompilerEnv = async <T>(enabled: boolean, fn: () => Promise<T>): Promise<T> => {
   const previous = process.env[COMPILER_ENV_VAR];
@@ -34,6 +35,36 @@ const withCompilerEnv = async <T>(enabled: boolean, fn: () => Promise<T>): Promi
   }
 };
 
+/** Builds a Vite app programmatically into `outDir`. */
+const buildVite = async (root: string, outDir: string): Promise<void> => {
+  const { build } = await import('vite');
+
+  await build({
+    root,
+    logLevel: 'silent',
+    build: { outDir, emptyOutDir: true },
+  });
+};
+
+/**
+ * Builds a Docusaurus site in a subprocess via its own `@docusaurus/core` CLI.
+ * Subprocess isolation keeps Docusaurus's `NODE_ENV`/`BABEL_ENV` mutations and
+ * signal handlers out of the profiler process, and `DOCUSAURUS_NO_PERSISTENT_CACHE`
+ * stops Rspack/Webpack from reusing the compiler-off cache on the compiler-on pass.
+ */
+const buildDocusaurus = async (root: string, outDir: string): Promise<void> => {
+  const siteReq = createRequire(join(root, 'noop.js'));
+  const docusaurusBin = siteReq.resolve('@docusaurus/core/bin/docusaurus.mjs');
+
+  await execFileAsync(process.execPath, [docusaurusBin, 'build', root, '--out-dir', outDir], {
+    cwd: root,
+    env: {
+      ...process.env,
+      DOCUSAURUS_NO_PERSISTENT_CACHE: 'true',
+    },
+  });
+};
+
 /**
  * Builds the app at `config.root` once for `variant`, into
  * `<config.outDir>/builds/<BUILD_DIR_NAMES[variant]>`. Failures are re-thrown
@@ -48,11 +79,9 @@ export const buildVariant = async (
 
   try {
     await withCompilerEnv(variant === 'compilerOn', () =>
-      build({
-        root: config.root,
-        logLevel: 'silent',
-        build: { outDir, emptyOutDir: true },
-      })
+      config.bundler === 'docusaurus'
+        ? buildDocusaurus(config.root, outDir)
+        : buildVite(config.root, outDir)
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

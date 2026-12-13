@@ -25,11 +25,18 @@
   "exports": {
     ".": {
       "types": "./lib/src/index.d.ts",
-      "import": "./lib/index.js"
+      "import": "./lib/index.js",
+      "default": "./lib/index.js"
+    },
+    "./docusaurus": {
+      "types": "./lib/src/docusaurus.d.ts",
+      "import": "./lib/docusaurus.js",
+      "default": "./lib/docusaurus.js"
     },
     "./vite": {
       "types": "./lib/src/vite.d.ts",
-      "import": "./lib/vite.js"
+      "import": "./lib/vite.js",
+      "default": "./lib/vite.js"
     },
     "./package.json": "./package.json"
   },
@@ -94,11 +101,26 @@
     "vitest": "5.1.2"
   },
   "peerDependencies": {
+    "@docusaurus/core": "^3.10.0",
     "@rolldown/plugin-babel": "^0.2.0 || ^0.3.0",
     "@vitejs/plugin-react": "^6",
     "babel-plugin-react-compiler": "^1.0.0",
     "playwright": "^1.62.1",
     "vite": "^8"
+  },
+  "peerDependenciesMeta": {
+    "@docusaurus/core": {
+      "optional": true
+    },
+    "@rolldown/plugin-babel": {
+      "optional": true
+    },
+    "@vitejs/plugin-react": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",

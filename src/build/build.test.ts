@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,7 +24,11 @@ import type { IBuildOutputs, IResolvedConfig } from '../types.ts';
 const BUILD_TIMEOUT_MS = 180_000;
 
 /** Builds a resolved config pointing at the fixture app, writing into `outDir`. */
-const configFor = (outDir: string, root = FIXTURE_ROOT): IResolvedConfig => ({
+const configFor = (
+  outDir: string,
+  root = FIXTURE_ROOT,
+  bundler: IResolvedConfig['bundler'] = 'vite'
+): IResolvedConfig => ({
   scenarios: [],
   thresholds: { renderCountDeltaPct: 5, paintTimeDeltaMs: 50 },
   cooldown: { betweenScenariosMs: 0, betweenComparisonRunsMs: 0 },
@@ -24,6 +36,7 @@ const configFor = (outDir: string, root = FIXTURE_ROOT): IResolvedConfig => ({
   aggregate: 'median',
   outDir,
   root,
+  bundler,
 });
 
 /** Concatenates every emitted JS chunk of a built directory. */
@@ -151,6 +164,61 @@ describe('buildVariant — failures', () => {
     },
     BUILD_TIMEOUT_MS
   );
+});
+
+describe('buildBoth — docusaurus', () => {
+  it('spawns @docusaurus/core CLI with REACT_COMPILER_ENABLED and --out-dir per variant', async () => {
+    const siteRoot = mkdtempSync(join(tmpdir(), 'profiler-docusaurus-build-'));
+    const binDir = join(siteRoot, 'node_modules', '@docusaurus', 'core', 'bin');
+
+    mkdirSync(binDir, { recursive: true });
+    writeFileSync(
+      join(siteRoot, 'node_modules', '@docusaurus', 'core', 'package.json'),
+      JSON.stringify({ name: '@docusaurus/core', version: '3.10.2' })
+    );
+    // Stub CLI that records argv + env and writes an index.html into --out-dir.
+    writeFileSync(
+      join(binDir, 'docusaurus.mjs'),
+      [
+        `import { mkdirSync, writeFileSync } from 'node:fs';`,
+        `import { join } from 'node:path';`,
+        `const outIdx = process.argv.indexOf('--out-dir');`,
+        `const outDir = process.argv[outIdx + 1];`,
+        `mkdirSync(outDir, { recursive: true });`,
+        `writeFileSync(join(outDir, 'index.html'), JSON.stringify({`,
+        `  argv: process.argv.slice(2),`,
+        `  enabled: process.env.REACT_COMPILER_ENABLED,`,
+        `  noCache: process.env.DOCUSAURUS_NO_PERSISTENT_CACHE,`,
+        `}));`,
+      ].join('\n')
+    );
+
+    const docusaurusOut = mkdtempSync(join(tmpdir(), 'profiler-docusaurus-out-'));
+
+    try {
+      const result = await buildBoth(configFor(docusaurusOut, siteRoot, 'docusaurus'));
+      const offPayload = JSON.parse(
+        readFileSync(join(result.compilerOff.outDir, 'index.html'), 'utf8')
+      ) as { argv: string[]; enabled: string; noCache: string };
+      const onPayload = JSON.parse(
+        readFileSync(join(result.compilerOn.outDir, 'index.html'), 'utf8')
+      ) as { argv: string[]; enabled: string; noCache: string };
+
+      expect(offPayload).toStrictEqual({
+        argv: ['build', siteRoot, '--out-dir', result.compilerOff.outDir],
+        enabled: 'false',
+        noCache: 'true',
+      });
+      expect(onPayload).toStrictEqual({
+        argv: ['build', siteRoot, '--out-dir', result.compilerOn.outDir],
+        enabled: 'true',
+        noCache: 'true',
+      });
+    } finally {
+      rmSync(siteRoot, { recursive: true, force: true });
+      rmSync(docusaurusOut, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('a built directory served end to end', () => {

@@ -19,6 +19,7 @@ export default {
     entry: [
       './src/index.{js,ts}',
       './src/cli.{js,ts}',
+      './src/docusaurus.{js,ts}',
       './src/vite.{js,ts}',
       './fixtures/demo-app/vite.config.js',
       './fixtures/demo-app/src/main.jsx',

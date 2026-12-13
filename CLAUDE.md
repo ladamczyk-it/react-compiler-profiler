@@ -33,17 +33,18 @@ which is headless, which is the shell build. Without it the `runner`, `metrics` 
 
 ## Package shape
 
-Three entry points, one `rolldown.config.js` (two configs: lib + bin), one package.
+Four entry points, one `rolldown.config.js` (two configs: lib + bin), one package.
 All `dependencies` and `peerDependencies` stay external. Declarations come from
 `tsc --emitDeclarationOnly` (rolldown emits no d.ts); `rootDir: "."` is what puts
 them under `lib/src/`, where `exports.types` points. Same setup as
 `../structurelint` and `../skillslint`.
 
-| Source         | Output                            | Config entry                          |
-| -------------- | --------------------------------- | ------------------------------------- |
-| `src/cli.ts`   | `bin/cli.js` (shebang, minified)  | second config in `rolldown.config.js` |
-| `src/index.ts` | `lib/index.js` + `lib/src/*.d.ts` | first config in `rolldown.config.js`  |
-| `src/vite.ts`  | `lib/vite.js` + `lib/src/*.d.ts`  | first config in `rolldown.config.js`  |
+| Source              | Output                                 | Config entry                          |
+| ------------------- | -------------------------------------- | ------------------------------------- |
+| `src/cli.ts`        | `bin/cli.js` (shebang, minified)       | second config in `rolldown.config.js` |
+| `src/docusaurus.ts` | `lib/docusaurus.js` + `lib/src/*.d.ts` | first config in `rolldown.config.js`  |
+| `src/index.ts`      | `lib/index.js` + `lib/src/*.d.ts`      | first config in `rolldown.config.js`  |
+| `src/vite.ts`       | `lib/vite.js` + `lib/src/*.d.ts`       | first config in `rolldown.config.js`  |
 
 ## Layer rules
 

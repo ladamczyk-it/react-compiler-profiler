@@ -21,6 +21,7 @@ const external = [
 export default defineConfig([
   {
     input: {
+      docusaurus: `${sourceDir}/docusaurus.ts`,
       index: `${sourceDir}/index.ts`,
       vite: `${sourceDir}/vite.ts`,
     },
