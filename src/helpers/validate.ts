@@ -191,6 +191,10 @@ const validateScalars = (config: Record<string, unknown>, errors: IValidationErr
   if (config.root !== undefined && !isNonEmptyString(config.root)) {
     errors.push(issue('root', 'must be a non-empty string'));
   }
+
+  if (config.stats !== undefined && typeof config.stats !== 'boolean') {
+    errors.push(issue('stats', 'must be a boolean'));
+  }
 };
 
 /**

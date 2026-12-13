@@ -5,6 +5,7 @@ import { cosmiconfig } from 'cosmiconfig';
 import { validateConfig } from './helpers/validate.ts';
 
 import type {
+  IConfigFile,
   ICooldown,
   IProfileOptions,
   IProfilerConfig,
@@ -59,28 +60,43 @@ const formatErrors = (errors: IValidationError[]): string =>
   errors.map(({ path, message }) => (path ? `${path} ${message}` : message)).join('\n');
 
 /**
- * Discovers and loads `profiler.config.*` from the project root via cosmiconfig
- * (`searchStrategy: 'project'`, cosmiconfig name `'profiler'`), validates it, and
- * returns the default export. Throws when no config is found, or when validation
- * produced errors (message lists every error, one per line, path-prefixed).
+ * Discovers `profiler.config.*` from the project root via cosmiconfig
+ * (`searchStrategy: 'project'`, cosmiconfig name `'profiler'`) **without
+ * validating it**. Separate from {@link loadConfig} because the stats-consent
+ * prompt runs before a config is known to be good and must not fail a run over
+ * an unrelated schema error — it only needs the path and the `stats` key.
  */
-export const loadConfig = async (): Promise<IProfilerConfig> => {
+export const findConfig = async (): Promise<IConfigFile | undefined> => {
   const result = await createExplorer().search();
 
-  if (!result) {
+  return result
+    ? { filepath: result.filepath, config: (result.config ?? {}) as IProfilerConfig }
+    : undefined;
+};
+
+/**
+ * Discovers and loads `profiler.config.*` from the project root, validates it,
+ * and returns the default export. Throws when no config is found, or when
+ * validation produced errors (message lists every error, one per line,
+ * path-prefixed).
+ */
+export const loadConfig = async (): Promise<IProfilerConfig> => {
+  const found = await findConfig();
+
+  if (!found) {
     throw new Error(
       `No profiler config found. Create one of: ${DEFAULT_CONFIG_FILES.join(', ')} in ` +
         `${process.cwd()}.`
     );
   }
 
-  const errors = validateConfig(result.config);
+  const errors = validateConfig(found.config);
 
   if (errors.length > 0) {
-    throw new Error(`Invalid profiler config "${result.filepath}":\n${formatErrors(errors)}`);
+    throw new Error(`Invalid profiler config "${found.filepath}":\n${formatErrors(errors)}`);
   }
 
-  return result.config as IProfilerConfig;
+  return found.config;
 };
 
 /** Merges the optional `thresholds` field over {@link DEFAULT_THRESHOLDS}, field by field. */

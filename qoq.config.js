@@ -10,6 +10,8 @@ const rules = {
 };
 
 export default {
+  stats: true,
+  learning: true,
   prettier: {
     sources: ['.'],
   },
@@ -32,9 +34,6 @@ export default {
       'dotenv',
       // package specific
       '@commitlint/cli',
-      // Named only as strings in COMPILER_PEER_DEPS and resolved from the target
-      // project at runtime — installed here purely so the fixture can build.
-      '@babel/core',
       'babel-plugin-react-compiler',
       '@types/babel__core',
     ],

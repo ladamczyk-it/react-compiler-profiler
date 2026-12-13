@@ -26,6 +26,7 @@ export type {
   IWaitStep,
   TAggregate,
   TBuildVariant,
+  TStatsSource,
   TStep,
   TStepAction,
 } from './types.ts';

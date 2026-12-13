@@ -18,8 +18,8 @@ import { resolve } from 'node:path';
 
 import { renderBarChart } from './svg.ts';
 
-import type { IChartRow } from './svg.ts';
 import type { ICoverage, IDelta, IMetrics, IReport, IScenarioResult } from '../types.ts';
+import type { IChartRow } from './svg.ts';
 
 /** File name written alongside `report.json`. */
 export const HTML_FILE_NAME = 'report.html';

@@ -20,25 +20,19 @@ shared runners.
    Vite `plugins` array. It reads `REACT_COMPILER_ENABLED` (set by the profiler per
    pass), so one unchanged config yields both builds.
 2. **A `profiler.config.{ts,js,mjs,cjs}`** at the project root (auto-discovered).
-3. **Peer deps present in the target project** at a supported version. Preflight
-   re-checks every one from the project root and throws with the exact command if
-   one is missing or out of range; it never installs anything itself.
-   - **Declared peers, so npm installs them with this package:** `vite@^7 || ^8`,
-     `playwright@^1`, `babel-plugin-react-compiler@^1.0.0`,
-     `@vitejs/plugin-react@^5 || ^6`
-   - **Undeclared, install by hand on `@vitejs/plugin-react` v6 only:**
-     `@rolldown/plugin-babel@^0.2.0`. v6 transforms with oxc and has no Babel
-     pipeline, so the compiler needs one bolted on; v5 has its own and the plugin
-     uses that instead. It is left out of `peerDependencies` because its own
-     `vite: ^8` preference would make this package uninstallable next to Vite 7.
-   - **Never `@babel/core`** — `@rolldown/plugin-babel` peers it and
-     `@vitejs/plugin-react` v5 depends on it, so it comes with them. Don't add it
-     back to the install command.
+3. **Peer deps present in the target project** at a supported version (`npm`
+   resolves and enforces them at install time; this tool never installs anything
+   itself).
+   - **Declared peers:** `vite@^8`, `@vitejs/plugin-react@^6`,
+     `@rolldown/plugin-babel@^0.3.0`, `babel-plugin-react-compiler@^1.0.0`,
+     `playwright@^1.62.1`.
+   - **Never `@babel/core`** — `@rolldown/plugin-babel` peers it directly, so it
+     comes with it.
 4. **Playwright's browser binary**, installed once with
    `npx playwright install chromium-headless-shell`. Scenarios run in headless
    Chromium and nothing else, so the four extra packages the bare
    `npx playwright install` fetches are unused. Missing → the run fails at
-   `chromium.launch()`, not in preflight.
+   `chromium.launch()`.
 
 ## Config schema
 
@@ -64,8 +58,18 @@ shared runners.
   aggregate?: 'mean' | 'median' | 'trimmed', // default 'median'
   outDir?: string,                      // default '.react-compiler-profiler'
   root?: string,                        // Vite root, if not cwd
+  stats?: boolean,                      // anonymous usage stats; unset = the CLI asks once
 }
 ```
+
+`stats` is opt-in and off unless the user said yes. Do **not** set it on a user's
+behalf: an interactive CLI run asks once and records the answer here, and the
+programmatic API never asks, so unset means no. When true, each run posts
+`{ tool: "rtc" | "rtc-api", options: ["--runs", ...] }` — option _names_ only —
+to `https://stats.adamczyk.ovh` — or, where an outbound POST never leaves the
+network, as a query string on a GET to
+`https://adamczyk.ovh/img/stats/pixel.png` — and nothing else ever leaves the
+machine.
 
 There is **no custom DSL**: each step maps to exactly one Playwright call, so the
 config predicts precisely what executes. Do not invent step actions beyond the five.

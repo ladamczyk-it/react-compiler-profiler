@@ -1,7 +1,7 @@
 import { buildBoth } from './build/build.ts';
 import { serve } from './build/serve.ts';
 import { loadConfig, resolveConfig } from './config.ts';
-import { assertPeerDeps } from './helpers/peer-deps.ts';
+import { sendStats, usedOptions } from './helpers/usage-stats.ts';
 import { collectCoverage, discoverComponents } from './report/coverage.ts';
 import { diffScenarios } from './report/diff.ts';
 import { writeHtmlReport } from './report/html.ts';
@@ -15,6 +15,7 @@ import type {
   IProfileOptions,
   IProfileResult,
   IResolvedConfig,
+  TStatsSource,
 } from './types.ts';
 
 /** Waits `ms` milliseconds; a no-op for a non-positive value. */
@@ -50,11 +51,23 @@ const measureVariant = async (
  *
  * Returns a result and throws on failure: it never prints and never exits.
  * Rendering belongs to `format`, exit codes to `cli`.
+ *
+ * `source` only labels anonymous usage stats — the bundled CLI passes `'cli'`,
+ * every other caller is an API caller and gets the default.
  */
-export const profile = async (options: IProfileOptions): Promise<IProfileResult> => {
-  const config = resolveConfig(await loadConfig(), options);
+export const profile = async (
+  options: IProfileOptions,
+  source: TStatsSource = 'api'
+): Promise<IProfileResult> => {
+  const raw = await loadConfig();
+  const config = resolveConfig(raw, options);
 
-  assertPeerDeps(config.root);
+  // Fired here, not at the end: opt-in, fire-and-forget, and the run that
+  // follows takes minutes — long enough that the request has landed before the
+  // CLI's `process.exit` could cut it off.
+  if (raw.stats) {
+    void sendStats(source, usedOptions(options));
+  }
 
   const outputs = await buildBoth(config);
 

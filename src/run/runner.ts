@@ -3,7 +3,6 @@ import { chromium } from 'playwright';
 import { capturePage, installRenderInstrumentation } from './metrics.ts';
 import { runStep, runSteps } from './steps.ts';
 
-import type { IPageCapture } from './metrics.ts';
 import type {
   IBuildMeasurement,
   IResolvedConfig,
@@ -11,6 +10,7 @@ import type {
   IScenarioMeasurement,
   TBuildVariant,
 } from '../types.ts';
+import type { IPageCapture } from './metrics.ts';
 import type { Browser } from 'playwright';
 
 /** Waits `ms` milliseconds; a no-op when `ms` is absent. */

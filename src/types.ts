@@ -95,7 +95,25 @@ export interface IProfilerConfig {
   outDir?: string;
   /** Vite root of the app under test, if not the cwd. */
   root?: string;
+  /**
+   * Consent for anonymous usage stats. `undefined` means "not asked yet" — the
+   * CLI asks once on an interactive run and records the answer here; the API
+   * never asks, so an unset value there means no.
+   */
+  stats?: boolean;
 }
+
+/** A discovered config file: where it lives, and what it default-exported. */
+export interface IConfigFile {
+  filepath: string;
+  config: IProfilerConfig;
+}
+
+/**
+ * Which entry point a run came from. Only used to label anonymous usage stats,
+ * so CLI runs and programmatic {@link IProfileOptions} calls are counted apart.
+ */
+export type TStatsSource = 'cli' | 'api';
 
 /** A {@link IProfilerConfig} with every default applied and CLI overrides merged in. */
 export interface IResolvedConfig {

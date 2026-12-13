@@ -6,8 +6,17 @@ import type { IProfileResult } from './types.ts';
 const profileMock = vi.fn();
 const formatMock = vi.fn();
 
+const findConfigMock = vi.fn();
+const askStatsConsentMock = vi.fn();
+const writeStatsConsentMock = vi.fn();
+
 vi.mock('./profile.ts', () => ({ profile: profileMock }));
 vi.mock('./format.ts', () => ({ format: formatMock }));
+vi.mock('./config.ts', () => ({ findConfig: findConfigMock }));
+vi.mock('./helpers/usage-stats.ts', () => ({
+  askStatsConsent: askStatsConsentMock,
+  writeStatsConsent: writeStatsConsentMock,
+}));
 
 const passingResult: IProfileResult = {
   passed: true,
@@ -45,6 +54,11 @@ beforeEach(() => {
   profileMock.mockReset();
   formatMock.mockReset();
   formatMock.mockReturnValue('');
+  findConfigMock.mockReset();
+  findConfigMock.mockResolvedValue(undefined);
+  askStatsConsentMock.mockReset();
+  askStatsConsentMock.mockResolvedValue(true);
+  writeStatsConsentMock.mockReset();
   spies = installSpies();
 });
 
@@ -87,12 +101,15 @@ describe('cli — happy path', () => {
 
     await runCli(['--runs', '5', '--aggregate', 'mean', '--out', 'reports', '--json']);
 
-    expect(profileMock).toHaveBeenCalledWith({
-      runs: 5,
-      aggregate: 'mean',
-      out: 'reports',
-      json: true,
-    });
+    expect(profileMock).toHaveBeenCalledWith(
+      {
+        runs: 5,
+        aggregate: 'mean',
+        out: 'reports',
+        json: true,
+      },
+      'cli'
+    );
     expect(formatMock).toHaveBeenCalledWith(passingResult, true);
   });
 
@@ -101,7 +118,7 @@ describe('cli — happy path', () => {
 
     await runCli();
 
-    expect(profileMock).toHaveBeenCalledWith({});
+    expect(profileMock).toHaveBeenCalledWith({}, 'cli');
   });
 });
 
@@ -166,7 +183,7 @@ describe('cli — aggregate validation', () => {
 
     await runCli(['--aggregate', 'trimmed']);
 
-    expect(profileMock).toHaveBeenCalledWith({ aggregate: 'trimmed' });
+    expect(profileMock).toHaveBeenCalledWith({ aggregate: 'trimmed' }, 'cli');
     expect(spies.exit).toHaveBeenCalledWith(EExitCode.OK);
   });
 });
@@ -199,5 +216,67 @@ describe('cli — failure reporting', () => {
 
     expect(spies.stderr).toHaveBeenCalledWith(expect.stringContaining('plain string failure'));
     expect(spies.exit).toHaveBeenCalledWith(EExitCode.EXCEPTION);
+  });
+});
+
+describe('cli — stats consent', () => {
+  const configFile = { filepath: '/app/profiler.config.js', config: { scenarios: [] } };
+  let originalIsTTY: boolean | undefined;
+
+  beforeEach(() => {
+    originalIsTTY = process.stdout.isTTY;
+    process.stdout.isTTY = true;
+    profileMock.mockResolvedValue(passingResult);
+    findConfigMock.mockResolvedValue(configFile);
+  });
+
+  afterEach(() => {
+    process.stdout.isTTY = originalIsTTY as boolean;
+  });
+
+  it('asks once and records the answer when the config has no `stats` key', async () => {
+    await runCli();
+
+    expect(askStatsConsentMock).toHaveBeenCalled();
+    expect(writeStatsConsentMock).toHaveBeenCalledWith(configFile.filepath, true);
+  });
+
+  it('never asks again once the config has an answer', async () => {
+    findConfigMock.mockResolvedValue({ ...configFile, config: { scenarios: [], stats: false } });
+
+    await runCli();
+
+    expect(askStatsConsentMock).not.toHaveBeenCalled();
+  });
+
+  it('never asks under --json — a prompt would corrupt machine-readable output', async () => {
+    await runCli(['--json']);
+
+    expect(askStatsConsentMock).not.toHaveBeenCalled();
+  });
+
+  it('never asks on a non-interactive stdout — there is nobody to answer', async () => {
+    process.stdout.isTTY = false;
+
+    await runCli();
+
+    expect(askStatsConsentMock).not.toHaveBeenCalled();
+  });
+
+  it('never asks without a config file — there is nowhere to record the answer', async () => {
+    findConfigMock.mockResolvedValue(undefined);
+
+    await runCli();
+
+    expect(askStatsConsentMock).not.toHaveBeenCalled();
+  });
+
+  it('runs anyway when the consent question itself fails', async () => {
+    findConfigMock.mockRejectedValue(new Error('unreadable config'));
+
+    await runCli();
+
+    expect(profileMock).toHaveBeenCalledWith({}, 'cli');
+    expect(spies.exit).toHaveBeenCalledWith(EExitCode.OK);
   });
 });

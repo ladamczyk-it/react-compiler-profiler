@@ -21,42 +21,22 @@ Coverage: 4/4 components measured.
 npm i -D @ladamczyk/react-compiler-profiler
 ```
 
-The tool resolves a few packages **from your project** rather than bundling them, so
-it always profiles against your app's own versions. Four are declared as ordinary
+The tool resolves its peer packages **from your project** rather than bundling them, so
+it always profiles against your app's own versions. Five are declared as ordinary
 peer dependencies, so npm installs them with this package and keeps whichever
 versions you already had:
 
 ```
-@vitejs/plugin-react  ^5 || ^6      vite  ^7 || ^8
-playwright            ^1           babel-plugin-react-compiler  ^1.0.0
+vite                        ^8       @vitejs/plugin-react         ^6
+@rolldown/plugin-babel      ^0.3.0   babel-plugin-react-compiler  ^1.0.0
+playwright                  ^1.62.1
 ```
 
-One is **not** declared, and you install it yourself — but only if you are on
-`@vitejs/plugin-react` v6:
-
-```bash
-npm i -D @rolldown/plugin-babel@"^0.2.0"
-```
-
-It is left out because declaring it would pull its own `vite: ^8` preference into
-every install and make this package uninstallable alongside Vite 7. Preflight fails
-fast with that exact command if you are on v6 without it.
-
-Both `@vitejs/plugin-react` majors work, and the plugin picks its pipeline from
-whichever one you have installed — v6 (Vite 8) transforms with oxc, so the compiler
-runs as a Babel preset through `@rolldown/plugin-babel`; v5 (Vite 7 or 8) still has
-a Babel pipeline of its own, so the compiler goes straight into it and
-`@rolldown/plugin-babel` is not needed.
-
-`@babel/core` isn't in either list on purpose: `@rolldown/plugin-babel` requires it
-as a peer of its own and `@vitejs/plugin-react` v5 depends on it outright, so it
-arrives with whichever of those you install — this tool neither owns that
-constraint nor re-checks it.
-
-Preflight re-checks every one of them from your project root before either build
-runs, and never installs anything itself — so a package npm resolved to an
-unsupported version, or one that a workspace layout hid from this package, is
-reported as a command to run rather than as a stack trace mid-build.
+`@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of
+its own, so the compiler runs as a Babel preset through `@rolldown/plugin-babel`.
+`@babel/core` isn't listed on purpose: `@rolldown/plugin-babel` requires it as a
+peer of its own, so it arrives alongside it — npm handles peer resolution and nothing
+is ever auto-installed by this tool.
 
 Scenarios replay in **headless Chromium**, so Playwright needs its browser binary
 once. Only the headless shell is used — skip the other four downloads:
@@ -108,15 +88,16 @@ npx react-compiler-profiler
 
 ## Config reference
 
-| Field        | Type                              | Default                                                       | Meaning                                                 |
-| ------------ | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
-| `scenarios`  | `IScenario[]` (**required**)      | —                                                             | The flows to profile. At least one.                     |
-| `thresholds` | `Partial<IThresholds>`            | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.          |
-| `cooldown`   | `Partial<ICooldown>`              | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions. |
-| `runs`       | `number`                          | `3`                                                           | Repetitions per build, collapsed by `aggregate`.        |
-| `aggregate`  | `'mean' \| 'median' \| 'trimmed'` | `'median'`                                                    | How repetitions are collapsed into one number.          |
-| `outDir`     | `string`                          | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.      |
-| `root`       | `string`                          | cwd                                                           | Vite root of the app under test, if not the cwd.        |
+| Field        | Type                              | Default                                                       | Meaning                                                      |
+| ------------ | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| `scenarios`  | `IScenario[]` (**required**)      | —                                                             | The flows to profile. At least one.                          |
+| `thresholds` | `Partial<IThresholds>`            | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.               |
+| `cooldown`   | `Partial<ICooldown>`              | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions.      |
+| `runs`       | `number`                          | `3`                                                           | Repetitions per build, collapsed by `aggregate`.             |
+| `aggregate`  | `'mean' \| 'median' \| 'trimmed'` | `'median'`                                                    | How repetitions are collapsed into one number.               |
+| `outDir`     | `string`                          | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.           |
+| `root`       | `string`                          | cwd                                                           | Vite root of the app under test, if not the cwd.             |
+| `stats`      | `boolean`                         | unset (asked once)                                            | Consent for [anonymous usage stats](#anonymous-usage-stats). |
 
 Each scenario has a `name`, a `route`, and ordered `steps`. There is **no custom
 DSL** — the five step actions each map to one literal Playwright call:
@@ -210,6 +191,33 @@ console.log(format(result)); // the same string the CLI prints
 
 `profile()` returns a structured result and **never prints or exits** — rendering is
 `format()`'s job, exit codes are the CLI's.
+
+## Anonymous usage stats
+
+Opt-in, off by default. The first interactive CLI run asks once and records the
+answer as `stats: true | false` in your profiler config; edit or delete that key
+any time. Non-interactive runs, `--json` runs, and the programmatic API never
+ask — and an unrecorded answer means no.
+
+With consent, a run posts exactly two fields to `https://stats.adamczyk.ovh`:
+
+```json
+{ "tool": "rtc", "options": ["--runs", "--json"] }
+```
+
+- **`tool`** — `"rtc"` for a CLI run, `"rtc-api"` for a `profile()` call. Nothing else.
+- **`options`** — the _names_ of the options you used, from a fixed list of four.
+  Never their values, so `--out ./secret/path` is reported as `"--out"`.
+
+Where an outbound POST never leaves the network, those same two fields go as a
+query string on a plain image GET instead —
+`https://adamczyk.ovh/img/stats/pixel.png?tool=rtc&options=--runs` — which counts
+the same run and carries nothing more.
+
+Never sent: your code, component names, file names, paths, scenarios,
+measurements, report contents, and nothing identifying you or your machine. The
+request is fire-and-forget with a 2s timeout — a dead endpoint cannot slow down
+or fail a run. The receiving server keeps no access log and never sees your IP.
 
 ## Development
 

@@ -4,7 +4,9 @@ import { EExitCode } from '@ladamczyk/qoq-utils';
 import cac from 'cac';
 import c from 'picocolors';
 
+import { findConfig } from './config.ts';
 import { format } from './format.ts';
+import { askStatsConsent, writeStatsConsent } from './helpers/usage-stats.ts';
 import { profile } from './profile.ts';
 
 import type { IProfileOptions, TAggregate } from './types.ts';
@@ -88,6 +90,29 @@ const fail = (error: unknown, json: boolean): never => {
   return process.exit(EExitCode.EXCEPTION);
 };
 
+/**
+ * Asks for stats consent once, only where an answer can be both given and
+ * stored: `--json` is a machine-readable contract a prompt would corrupt,
+ * a non-TTY has nobody to answer, and without a config file there is nowhere to
+ * record the answer. Any failure to read or write the config is swallowed —
+ * this is a side question, and `profile()` reports config problems properly.
+ */
+const ensureStatsConsent = async (json: boolean): Promise<void> => {
+  if (json || !process.stdout.isTTY) {
+    return;
+  }
+
+  try {
+    const found = await findConfig();
+
+    if (found && found.config.stats === undefined) {
+      writeStatsConsent(found.filepath, await askStatsConsent());
+    }
+  } catch {
+    // Never let the stats question be the thing that breaks a run.
+  }
+};
+
 const cli = cac('react-compiler-profiler');
 
 cli
@@ -102,7 +127,12 @@ cli
   .action(async (raw: IRawOptions) => {
     try {
       const options = toProfileOptions(raw);
-      const result = await profile(options);
+
+      // Before the run, not after: the answer decides whether the run itself is
+      // counted, and a prompt is unwelcome once a build is already going.
+      await ensureStatsConsent(options.json ?? false);
+
+      const result = await profile(options, 'cli');
 
       process.stdout.write(format(result, options.json ?? false));
       process.exit(result.passed ? EExitCode.OK : EExitCode.ERROR);

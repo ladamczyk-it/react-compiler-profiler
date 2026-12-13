@@ -34,18 +34,16 @@ which is headless, which is the shell build. Without it the `runner`, `metrics` 
 ## Package shape
 
 Three entry points, one `rolldown.config.js` (two configs: lib + bin), one package.
-All `dependencies` and `peerDependencies` stay external — plus
-`@rolldown/plugin-babel`, which `src/vite.ts` imports dynamically and which is a
-devDependency here, so it must be named or it gets bundled. Declarations come from
+All `dependencies` and `peerDependencies` stay external. Declarations come from
 `tsc --emitDeclarationOnly` (rolldown emits no d.ts); `rootDir: "."` is what puts
 them under `lib/src/`, where `exports.types` points. Same setup as
 `../structurelint` and `../skillslint`.
 
-| Source         | Output                                   | Config entry                          |
-| -------------- | ---------------------------------------- | ------------------------------------- |
-| `src/cli.ts`   | `bin/cli.js` (shebang, minified)         | second config in `rolldown.config.js` |
-| `src/index.ts` | `lib/index.{mjs,cjs}` + `lib/src/*.d.ts` | first config in `rolldown.config.js`  |
-| `src/vite.ts`  | `lib/vite.{mjs,cjs}` + d.ts              | first config in `rolldown.config.js`  |
+| Source         | Output                            | Config entry                          |
+| -------------- | --------------------------------- | ------------------------------------- |
+| `src/cli.ts`   | `bin/cli.js` (shebang, minified)  | second config in `rolldown.config.js` |
+| `src/index.ts` | `lib/index.js` + `lib/src/*.d.ts` | first config in `rolldown.config.js`  |
+| `src/vite.ts`  | `lib/vite.js` + `lib/src/*.d.ts`  | first config in `rolldown.config.js`  |
 
 ## Layer rules
 
@@ -54,7 +52,7 @@ never calls `process.exit`**. Only `src/cli.ts` writes to stdout/stderr and sets
 codes; only `src/format.ts` turns a result into a string.
 
 ```
-cli.ts ──▶ profile.ts ──▶ config · preflight · build ×2 · serve+run ×2 · report
+cli.ts ──▶ profile.ts ──▶ config · build ×2 · serve+run ×2 · report
    └─────▶ format.ts (pure: result in, string out)
 ```
 
@@ -77,8 +75,9 @@ a large improvement also exits `1` — see `DETAILED_PLAN.md` § Awaiting review
   `cosmiconfig` — same stack as the sibling `../structurelint` project. Match its
   idiom when in doubt.
 - Interfaces are `I`-prefixed, enums `E`-prefixed, type aliases `T`-prefixed.
-- `playwright` and `babel-plugin-react-compiler` are **peer deps of the target
-  project**, resolved from its cwd. Never auto-install; fail fast with the command.
+- `vite`, `@vitejs/plugin-react`, `@rolldown/plugin-babel`, `babel-plugin-react-compiler`,
+  and `playwright` are declared `peerDependencies`, externalized by `rolldown.config.js`
+  and managed by npm. Never auto-install anything at runtime.
 - Config validation is **hand-rolled** (no zod). Charts are **hand-rolled inline
   SVG** (no chart.js). Both deliberate — see `DETAILED_PLAN.md` § Locked decisions.
 

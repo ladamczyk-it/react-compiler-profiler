@@ -53,14 +53,11 @@ dist/compiler-off   dist/compiler-on
 ```
 
 1. **Load & validate** `profiler.config.ts` — fail fast on schema errors.
-2. **Preflight** — check `playwright` and `babel-plugin-react-compiler` are installed in
-   the target project. Print the exact install command and exit if not. **Nothing is
-   ever auto-installed** — no surprise lockfile changes.
-3. **Build twice** to isolated output dirs via the bundled Vite plugin.
-4. **Serve and profile each build** — run every scenario, N times, on an ephemeral port.
-5. **Cool down** between comparison runs so the two builds face comparable conditions.
-6. **Diff** the aggregated metrics against your thresholds.
-7. **Emit** `report.json` (source of truth) and a self-contained `report.html`.
+2. **Build twice** to isolated output dirs via the bundled Vite plugin.
+3. **Serve and profile each build** — run every scenario, N times, on an ephemeral port.
+4. **Cool down** between comparison runs so the two builds face comparable conditions.
+5. **Diff** the aggregated metrics against your thresholds.
+6. **Emit** `report.json` (source of truth) and a self-contained `report.html`.
 
 ## Surfaces
 

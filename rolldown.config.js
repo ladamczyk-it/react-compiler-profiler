@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs';
+import { builtinModules } from 'module';
 import { defineConfig } from 'rolldown';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
@@ -9,20 +10,16 @@ const sourceDir = './src';
 // node_modules at runtime — `playwright` drives its browser and `vite` builds its
 // app. Bundling them would both break the bundle (their internals are not
 // statically resolvable) and silently profile with this package's copies instead
-// of the ones the project under test actually ships. Node builtins are handled by
-// `platform: 'node'`, which covers the `node:`-prefixed specifiers used throughout.
+// of the ones the project under test actually ships.
 const external = [
+  ...builtinModules,
+  ...builtinModules.map((m) => `node:${m}`),
   ...Object.keys(pkg.dependencies),
   ...Object.keys(pkg.peerDependencies),
-  // Dynamically imported by `src/vite.ts` on the v6 path. Deliberately not a
-  // declared peer (see D11), but a devDependency here — so it *is* resolvable
-  // and has to be named, or it would be bundled.
-  '@rolldown/plugin-babel',
 ];
 
 export default defineConfig([
   {
-    platform: 'node',
     input: {
       index: `${sourceDir}/index.ts`,
       vite: `${sourceDir}/vite.ts`,
@@ -32,19 +29,12 @@ export default defineConfig([
       {
         dir: './lib',
         format: 'esm',
-        entryFileNames: '[name].mjs',
-        chunkFileNames: '[name]-[hash].mjs',
-      },
-      {
-        dir: './lib',
-        format: 'cjs',
-        entryFileNames: '[name].cjs',
-        chunkFileNames: '[name]-[hash].cjs',
+        entryFileNames: '[name].js',
+        chunkFileNames: '[name]-[hash].js',
       },
     ],
   },
   {
-    platform: 'node',
     input: {
       cli: `${sourceDir}/cli.ts`,
     },
