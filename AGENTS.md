@@ -24,7 +24,7 @@ shared runners.
    resolves and enforces them at install time; this tool never installs anything
    itself).
    - **Declared peers:** `vite@^8`, `@vitejs/plugin-react@^6`,
-     `@rolldown/plugin-babel@^0.3.0`, `babel-plugin-react-compiler@^1.0.0`,
+     `@rolldown/plugin-babel@^0.2.0 || ^0.3.0`, `babel-plugin-react-compiler@^1.0.0`,
      `playwright@^1.62.1`.
    - **Never `@babel/core`** — `@rolldown/plugin-babel` peers it directly, so it
      comes with it.

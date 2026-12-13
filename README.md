@@ -27,8 +27,8 @@ peer dependencies, so npm installs them with this package and keeps whichever
 versions you already had:
 
 ```
-vite                        ^8       @vitejs/plugin-react         ^6
-@rolldown/plugin-babel      ^0.3.0   babel-plugin-react-compiler  ^1.0.0
+vite                        ^8               @vitejs/plugin-react         ^6
+@rolldown/plugin-babel      ^0.2.0 || ^0.3.0 babel-plugin-react-compiler  ^1.0.0
 playwright                  ^1.62.1
 ```
 
