@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { COMPILER_ENV_VAR } from '../helpers/toggle.ts';
@@ -14,6 +15,15 @@ export const BUILD_DIR_NAMES: Record<TBuildVariant, string> = {
   compilerOff: 'compiler-off',
   compilerOn: 'compiler-on',
 };
+
+/** Subset of the Vite module shape used by {@link buildVite} and {@link buildReactRouter}. */
+interface IViteModule {
+  build: (config: Record<string, unknown>) => Promise<unknown>;
+  createBuilder: (config: Record<string, unknown>) => Promise<{
+    buildApp: () => Promise<void>;
+    config: { __reactRouterBuildContext?: { close?: () => Promise<void> } };
+  }>;
+}
 
 /**
  * Sets {@link COMPILER_ENV_VAR} for the duration of `fn`, restoring the previous
@@ -35,15 +45,64 @@ const withCompilerEnv = async <T>(enabled: boolean, fn: () => Promise<T>): Promi
   }
 };
 
-/** Builds a Vite app programmatically into `outDir`. */
+/** Loads Vite from `root` when present so multi-env builds use the app's copy. */
+const loadVite = async (root: string): Promise<IViteModule> => {
+  try {
+    const entry = createRequire(join(root, 'noop.js')).resolve('vite');
+
+    return (await import(pathToFileURL(entry).href)) as IViteModule;
+  } catch {
+    return (await import('vite')) as unknown as IViteModule;
+  }
+};
+
+/** Builds a Vite SPA programmatically into `outDir`. */
 const buildVite = async (root: string, outDir: string): Promise<void> => {
-  const { build } = await import('vite');
+  const { build } = await loadVite(root);
 
   await build({
     root,
     logLevel: 'silent',
     build: { outDir, emptyOutDir: true },
   });
+};
+
+/**
+ * Builds a React Router SSR app via Vite's Environment API (`createBuilder`),
+ * redirecting the `client` and `ssr`/`rsc` environments into `<outDir>/client`
+ * and `<outDir>/server` so the app's own `build/` directory is untouched and
+ * `assetsBuildDirectory` baked into `server/index.js` points at `<outDir>/client`.
+ */
+const buildReactRouter = async (root: string, outDir: string): Promise<void> => {
+  const { createBuilder } = await loadVite(root);
+  const builder = await createBuilder({
+    root,
+    mode: 'production',
+    logLevel: 'silent',
+    build: { emptyOutDir: false },
+    plugins: [
+      {
+        name: 'react-compiler-profiler:react-router-out',
+        configEnvironment: (name: string) => {
+          if (name === 'client') {
+            return { build: { emptyOutDir: true, outDir: join(outDir, 'client') } };
+          }
+
+          if (name === 'ssr' || name === 'rsc') {
+            return { build: { emptyOutDir: true, outDir: join(outDir, 'server') } };
+          }
+
+          return undefined;
+        },
+      },
+    ],
+  });
+
+  try {
+    await builder.buildApp();
+  } finally {
+    await builder.config.__reactRouterBuildContext?.close?.();
+  }
 };
 
 /**
@@ -65,6 +124,19 @@ const buildDocusaurus = async (root: string, outDir: string): Promise<void> => {
   });
 };
 
+/** Dispatches the build to the configured bundler adapter. */
+const runBundlerBuild = (config: IResolvedConfig, outDir: string): Promise<void> => {
+  if (config.bundler === 'docusaurus') {
+    return buildDocusaurus(config.root, outDir);
+  }
+
+  if (config.bundler === 'react-router') {
+    return buildReactRouter(config.root, outDir);
+  }
+
+  return buildVite(config.root, outDir);
+};
+
 /**
  * Builds the app at `config.root` once for `variant`, into
  * `<config.outDir>/builds/<BUILD_DIR_NAMES[variant]>`. Failures are re-thrown
@@ -78,11 +150,7 @@ export const buildVariant = async (
   const outDir = join(config.outDir, 'builds', BUILD_DIR_NAMES[variant]);
 
   try {
-    await withCompilerEnv(variant === 'compilerOn', () =>
-      config.bundler === 'docusaurus'
-        ? buildDocusaurus(config.root, outDir)
-        : buildVite(config.root, outDir)
-    );
+    await withCompilerEnv(variant === 'compilerOn', () => runBundlerBuild(config, outDir));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
 

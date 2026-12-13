@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-import { capturePage, installRenderInstrumentation } from './metrics.ts';
+import { capturePage, installRenderInstrumentation, waitForCommitIfInjected } from './metrics.ts';
 import { runStep, runSteps } from './steps.ts';
 
 import type {
@@ -37,6 +37,7 @@ const runScenarioOnce = async (
   try {
     await installRenderInstrumentation(page);
     await runStep(page, { action: 'goto', url: scenario.route }, baseUrl);
+    await waitForCommitIfInjected(page);
     await runSteps(page, scenario.steps, baseUrl);
     await delay(scenario.delayAfterMs);
 

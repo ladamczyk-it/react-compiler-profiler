@@ -22,21 +22,18 @@ npm i -D @ladamczyk/react-compiler-profiler
 ```
 
 The tool resolves its peer packages **from your project** rather than bundling them, so
-it always profiles against your app's own versions. Five are declared as ordinary
-peer dependencies, so npm installs them with this package and keeps whichever
-versions you already had:
+it always profiles against your app's own versions. `babel-plugin-react-compiler` and
+`playwright` are required peer dependencies; the bundler-specific peers are declared
+optional so you only need the ones for your bundler:
 
 ```
-vite                        ^8               @vitejs/plugin-react         ^6
-@rolldown/plugin-babel      ^0.2.0 || ^0.3.0 babel-plugin-react-compiler  ^1.0.0
-playwright                  ^1.62.1          @docusaurus/core             ^3.10.0 (optional)
+babel-plugin-react-compiler  ^1.0.0                 playwright                  ^1.62.1
+vite                        ^8 (optional)           @vitejs/plugin-react        ^6 (optional)
+@rolldown/plugin-babel      ^0.2.0 || ^0.3.0 (opt.) @docusaurus/core            ^3.10.0 (optional)
+@react-router/dev           ^7 || ^8 (optional)     @react-router/serve         ^7 || ^8 (optional)
 ```
 
-`@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of
-its own, so the compiler runs as a Babel preset through `@rolldown/plugin-babel`.
-`@babel/core` isn't listed on purpose: `@rolldown/plugin-babel` requires it as a
-peer of its own, so it arrives alongside it — npm handles peer resolution and nothing
-is ever auto-installed by this tool.
+For Vite and React Router apps, ensure `@rolldown/plugin-babel` (and `@vitejs/plugin-react` if not already in your project) is installed alongside this package: `@vitejs/plugin-react` v6 (Vite 8) transforms with oxc and has no Babel pipeline of its own, so the compiler runs as a Babel preset through `@rolldown/plugin-babel`. `@babel/core` isn't listed on purpose: `@rolldown/plugin-babel` requires it as a peer of its own, so it arrives alongside it — npm handles peer resolution and nothing is ever auto-installed by this tool.
 
 Scenarios replay in **headless Chromium**, so Playwright needs its browser binary
 once. Only the headless shell is used — skip the other four downloads:
@@ -86,6 +83,35 @@ export default {
 npx react-compiler-profiler
 ```
 
+### React Router SSR
+
+For a React Router v7/v8 SSR app using `@react-router/dev` and `@react-router/serve`, keep `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/vite` in `vite.config.ts` and set `bundler: 'react-router'` in `profiler.config.ts`:
+
+```ts
+// vite.config.ts
+import { reactRouter } from '@react-router/dev/vite';
+import { reactCompilerToggle } from '@ladamczyk/react-compiler-profiler/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [reactRouter(), reactCompilerToggle()],
+});
+```
+
+```ts
+// profiler.config.ts
+export default {
+  bundler: 'react-router',
+  scenarios: [
+    {
+      name: 'home',
+      route: '/',
+      steps: [{ action: 'wait', selector: 'main' }],
+    },
+  ],
+};
+```
+
 ### Docusaurus
 
 For a Docusaurus v3 site (classic Babel or Docusaurus Faster / Rspack), wire the Docusaurus plugin in `docusaurus.config.ts` and set `bundler: 'docusaurus'` in `profiler.config.ts`:
@@ -116,17 +142,17 @@ export default {
 
 ## Config reference
 
-| Field        | Type                              | Default                                                       | Meaning                                                      |
-| ------------ | --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
-| `scenarios`  | `IScenario[]` (**required**)      | —                                                             | The flows to profile. At least one.                          |
-| `bundler`    | `'vite' \| 'docusaurus'`          | `'vite'`                                                      | App bundler (`vite` SPA or `docusaurus` SSG).                |
-| `thresholds` | `Partial<IThresholds>`            | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.               |
-| `cooldown`   | `Partial<ICooldown>`              | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions.      |
-| `runs`       | `number`                          | `3`                                                           | Repetitions per build, collapsed by `aggregate`.             |
-| `aggregate`  | `'mean' \| 'median' \| 'trimmed'` | `'median'`                                                    | How repetitions are collapsed into one number.               |
-| `outDir`     | `string`                          | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.           |
-| `root`       | `string`                          | cwd                                                           | App root directory, if not the cwd.                          |
-| `stats`      | `boolean`                         | unset (asked once)                                            | Consent for [anonymous usage stats](#anonymous-usage-stats). |
+| Field        | Type                                       | Default                                                       | Meaning                                                         |
+| ------------ | ------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------- |
+| `scenarios`  | `IScenario[]` (**required**)               | —                                                             | The flows to profile. At least one.                             |
+| `bundler`    | `'vite' \| 'docusaurus' \| 'react-router'` | `'vite'`                                                      | App bundler (`vite` SPA, `docusaurus` SSG, `react-router` SSR). |
+| `thresholds` | `Partial<IThresholds>`                     | `{ renderCountDeltaPct: 5, paintTimeDeltaMs: 50 }`            | Deltas at or beyond these **flag** a scenario.                  |
+| `cooldown`   | `Partial<ICooldown>`                       | `{ betweenScenariosMs: 1000, betweenComparisonRunsMs: 5000 }` | Settle times so both builds face comparable conditions.         |
+| `runs`       | `number`                                   | `3`                                                           | Repetitions per build, collapsed by `aggregate`.                |
+| `aggregate`  | `'mean' \| 'median' \| 'trimmed'`          | `'median'`                                                    | How repetitions are collapsed into one number.                  |
+| `outDir`     | `string`                                   | `.react-compiler-profiler`                                    | Where `report.json` and `report.html` are written.              |
+| `root`       | `string`                                   | cwd                                                           | App root directory, if not the cwd.                             |
+| `stats`      | `boolean`                                  | unset (asked once)                                            | Consent for [anonymous usage stats](#anonymous-usage-stats).    |
 
 Each scenario has a `name`, a `route`, and ordered `steps`. There is **no custom
 DSL** — the five step actions each map to one literal Playwright call:

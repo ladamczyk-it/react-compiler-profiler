@@ -76,7 +76,7 @@ export interface ICooldown {
 export type TAggregate = 'mean' | 'median' | 'trimmed';
 
 /** Supported app bundlers the profiler can build and serve. */
-export type TBundler = 'vite' | 'docusaurus';
+export type TBundler = 'vite' | 'docusaurus' | 'react-router';
 
 /**
  * The shape a `profiler.config.{ts,js,mjs,cjs}` file default-exports. Everything

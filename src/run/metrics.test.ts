@@ -102,6 +102,32 @@ describe('capturePage — page-level metrics', () => {
 
     await expect(capturePage(page)).rejects.toThrow(/never registered/);
   });
+
+  it('waits for the first commit when React injected before committing', async () => {
+    const page = await browser.newPage();
+
+    openPages.push(page);
+    await installRenderInstrumentation(page);
+    const html = `<!doctype html><html><body>
+      <div id="ssr-ready">SSR HTML</div>
+      <script>
+        const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+        const id = hook.inject({});
+        setTimeout(() => {
+          function DeferredApp() {}
+          hook.onCommitFiberRoot(id, {
+            current: { type: DeferredApp, child: null, sibling: null, alternate: null, flags: 1 },
+          });
+        }, 50);
+      </script>
+    </body></html>`;
+    await page.goto(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+
+    const { metrics, byComponent } = await capturePage(page);
+
+    expect(metrics.renderCount).toBe(1);
+    expect(byComponent).toStrictEqual({ DeferredApp: 1 });
+  });
 });
 
 describe('capturePage — counting across interactions', () => {

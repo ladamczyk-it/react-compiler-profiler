@@ -35,7 +35,7 @@ const measureVariant = async (
   output: IBuildOutput,
   config: IResolvedConfig
 ): Promise<IBuildMeasurement> => {
-  const server = await serve(output.outDir);
+  const server = await serve(output.outDir, { bundler: config.bundler, root: config.root });
 
   try {
     return await runBuild(server.baseUrl, output.variant, config);

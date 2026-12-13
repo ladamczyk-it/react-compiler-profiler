@@ -221,6 +221,63 @@ describe('buildBoth — docusaurus', () => {
   });
 });
 
+describe('buildBoth — react-router', () => {
+  it('runs createBuilder with client and ssr outDirs redirected under each variant outDir', async () => {
+    const appRoot = mkdtempSync(join(tmpdir(), 'profiler-rr-build-'));
+    const vitePkgDir = join(appRoot, 'node_modules', 'vite');
+
+    mkdirSync(vitePkgDir, { recursive: true });
+    writeFileSync(
+      join(vitePkgDir, 'package.json'),
+      JSON.stringify({ name: 'vite', type: 'module', main: 'index.js' })
+    );
+    // Stub Vite module whose createBuilder invokes our configEnvironment plugin hook and writes markers.
+    writeFileSync(
+      join(vitePkgDir, 'index.js'),
+      [
+        `import { mkdirSync, writeFileSync } from 'node:fs';`,
+        `import { join } from 'node:path';`,
+        `export const createBuilder = async (inlineConfig) => {`,
+        `  const plugin = inlineConfig.plugins[0];`,
+        `  const clientOut = plugin.configEnvironment('client').build.outDir;`,
+        `  const serverOut = plugin.configEnvironment('ssr').build.outDir;`,
+        `  let closed = false;`,
+        `  return {`,
+        `    config: { __reactRouterBuildContext: { close: async () => { closed = true; } } },`,
+        `    async buildApp() {`,
+        `      mkdirSync(clientOut, { recursive: true });`,
+        `      mkdirSync(serverOut, { recursive: true });`,
+        `      writeFileSync(join(clientOut, 'marker.json'), JSON.stringify({ enabled: process.env.REACT_COMPILER_ENABLED, emptyRoot: inlineConfig.build.emptyOutDir }));`,
+        `      writeFileSync(join(serverOut, 'index.js'), 'export default {};');`,
+        `    },`,
+        `    get closed() { return closed; },`,
+        `  };`,
+        `};`,
+      ].join('\n')
+    );
+
+    const rrOut = mkdtempSync(join(tmpdir(), 'profiler-rr-out-'));
+
+    try {
+      const result = await buildBoth(configFor(rrOut, appRoot, 'react-router'));
+      const offMarker = JSON.parse(
+        readFileSync(join(result.compilerOff.outDir, 'client', 'marker.json'), 'utf8')
+      ) as { enabled: string; emptyRoot: boolean };
+      const onMarker = JSON.parse(
+        readFileSync(join(result.compilerOn.outDir, 'client', 'marker.json'), 'utf8')
+      ) as { enabled: string; emptyRoot: boolean };
+
+      expect(offMarker).toStrictEqual({ enabled: 'false', emptyRoot: false });
+      expect(onMarker).toStrictEqual({ enabled: 'true', emptyRoot: false });
+      expect(existsSync(join(result.compilerOff.outDir, 'server', 'index.js'))).toBe(true);
+      expect(existsSync(join(result.compilerOn.outDir, 'server', 'index.js'))).toBe(true);
+    } finally {
+      rmSync(appRoot, { recursive: true, force: true });
+      rmSync(rrOut, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('a built directory served end to end', () => {
   it('answers with the built index.html', async () => {
     const server = await serve(outputs.compilerOn.outDir);

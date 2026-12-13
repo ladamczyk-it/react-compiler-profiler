@@ -5,7 +5,7 @@ developing the tool itself, see `CLAUDE.md`.)
 
 ## What it does
 
-Builds a Vite React app or Docusaurus site twice — React Compiler on and off — replays the same
+Builds a Vite React app, React Router SSR app, or Docusaurus site twice — React Compiler on and off — replays the same
 Playwright scenarios against both, and reports the per-scenario difference in render
 counts and paint/load timings, plus which components no scenario exercised. It answers
 one question: **is React Compiler actually helping this app, and where?**
@@ -18,6 +18,9 @@ shared runners.
 1. **Toggle plugin wired in**:
    - **Vite:** `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/vite`,
      added **after** `react()` in `vite.config`'s `plugins` array.
+   - **React Router SSR:** `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/vite`
+     added to `vite.config`'s `plugins` array, with `bundler: 'react-router'` in `profiler.config`.
+     Requires `@react-router/dev` and `@react-router/serve` (optional peers).
    - **Docusaurus:** `reactCompilerToggle()` from `@ladamczyk/react-compiler-profiler/docusaurus`
      added to `docusaurus.config`'s `plugins` array, with `bundler: 'docusaurus'` in `profiler.config`.
      Both read `REACT_COMPILER_ENABLED` (set by the profiler per pass), so one unchanged config yields both builds.
@@ -61,7 +64,7 @@ shared runners.
   aggregate?: 'mean' | 'median' | 'trimmed', // default 'median'
   outDir?: string,                      // default '.react-compiler-profiler'
   root?: string,                        // App root, if not cwd
-  bundler?: 'vite' | 'docusaurus',      // default 'vite'
+  bundler?: 'vite' | 'docusaurus' | 'react-router', // default 'vite'
   stats?: boolean,                      // anonymous usage stats; unset = the CLI asks once
 }
 ```

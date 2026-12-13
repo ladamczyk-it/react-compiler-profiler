@@ -205,15 +205,17 @@ export const installRenderInstrumentation = async (page: Page): Promise<void> =>
   }, sharedInitArgs);
 };
 
-/**
- * Reads page-level metrics back out of the browser.
- *
- * Throws when React never injected into the hook — a silent `renderCount: 0`
- * would make the whole comparison read as "no renders on either side", which is
- * indistinguishable from a real result.
- */
-export const capturePage = async (page: Page): Promise<IPageCapture> => {
-  const captured = await page.evaluate((stateKey: string) => {
+interface ICapturedPageState {
+  injected: boolean;
+  commits: number;
+  renders: number;
+  byComponent: Record<string, number>;
+  paintTimeMs: number;
+  loadTimeMs: number;
+}
+
+const readPageState = (page: Page): Promise<ICapturedPageState> =>
+  page.evaluate((stateKey: string) => {
     const tally = (globalThis as unknown as Record<string, IRenderTally | undefined>)[stateKey];
     const { performance } = globalThis as unknown as IBrowserGlobals;
 
@@ -222,6 +224,7 @@ export const capturePage = async (page: Page): Promise<IPageCapture> => {
 
     return {
       injected: tally?.injected ?? false,
+      commits: tally?.commits ?? 0,
       renders: tally?.renders ?? 0,
       byComponent: tally?.byComponent ?? {},
       paintTimeMs: paint?.startTime ?? 0,
@@ -229,12 +232,49 @@ export const capturePage = async (page: Page): Promise<IPageCapture> => {
     };
   }, STATE_KEY);
 
+const waitForCommit = async (page: Page): Promise<void> => {
+  await page.waitForFunction((stateKey: string) => {
+    const tally = (globalThis as unknown as Record<string, IRenderTally | undefined>)[stateKey];
+
+    return (tally?.commits ?? 0) > 0;
+  }, STATE_KEY);
+};
+
+/**
+ * Waits for React's first commit when instrumentation is already live on the
+ * page (`injected === true`) but hydration/mount has not committed yet
+ * (`commits === 0`). On SSR/SSG apps, `goto` and `waitForSelector` on server
+ * HTML can otherwise resolve before async `hydrateRoot` runs.
+ */
+export const waitForCommitIfInjected = async (page: Page): Promise<void> => {
+  const captured = await readPageState(page);
+
+  if (captured.injected && captured.commits === 0) {
+    await waitForCommit(page);
+  }
+};
+
+/**
+ * Reads page-level metrics back out of the browser.
+ *
+ * Throws when React never injected into the hook — a silent `renderCount: 0`
+ * would make the whole comparison read as "no renders on either side", which is
+ * indistinguishable from a real result.
+ */
+export const capturePage = async (page: Page): Promise<IPageCapture> => {
+  let captured = await readPageState(page);
+
   if (!captured.injected) {
     throw new Error(
       'React never registered with the profiler’s render instrumentation. The page ' +
         'may not be a React app, may render after the capture, or may use a React ' +
         'version that predates the DevTools hook.'
     );
+  }
+
+  if (captured.commits === 0) {
+    await waitForCommit(page);
+    captured = await readPageState(page);
   }
 
   return {

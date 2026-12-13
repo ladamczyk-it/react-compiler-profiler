@@ -102,6 +102,8 @@
   },
   "peerDependencies": {
     "@docusaurus/core": "^3.10.0",
+    "@react-router/dev": "^7 || ^8",
+    "@react-router/serve": "^7 || ^8",
     "@rolldown/plugin-babel": "^0.2.0 || ^0.3.0",
     "@vitejs/plugin-react": "^6",
     "babel-plugin-react-compiler": "^1.0.0",
@@ -110,6 +112,12 @@
   },
   "peerDependenciesMeta": {
     "@docusaurus/core": {
+      "optional": true
+    },
+    "@react-router/dev": {
+      "optional": true
+    },
+    "@react-router/serve": {
       "optional": true
     },
     "@rolldown/plugin-babel": {

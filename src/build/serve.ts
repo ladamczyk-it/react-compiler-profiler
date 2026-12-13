@@ -1,10 +1,23 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, resolve, sep } from 'node:path';
+import { createRequire } from 'node:module';
+import { connect, createServer as createNetServer } from 'node:net';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 
-import type { IStaticServer } from '../types.ts';
+import type { IStaticServer, TBundler } from '../types.ts';
 import type { Stats } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+
+/** Options controlling how {@link serve} hosts a built variant. */
+export interface IServeOptions {
+  bundler?: TBundler;
+  root?: string;
+}
+
+const SSR_STARTUP_TIMEOUT_MS = 15_000;
+const SSR_POLL_INTERVAL_MS = 50;
 
 /** `Content-Type` by file extension; anything else falls back to octet-stream. */
 const CONTENT_TYPES: Record<string, string> = {
@@ -81,7 +94,7 @@ const sendFile = async (res: ServerResponse, filePath: string, head: boolean): P
   res.end(body);
 };
 
-/** Handles one request: traversal guard, SPA fallback, 403/404/405 as appropriate. */
+/** Handles one request: traversal guard, SSG/SPA fallback, 403/404/405 as appropriate. */
 const handleRequest = async (
   dir: string,
   req: IncomingMessage,
@@ -166,11 +179,156 @@ const readAssignedPort = (server: Server): number => {
   return address.port;
 };
 
+/** Finds an ephemeral free TCP port on `127.0.0.1`. */
+const allocatePort = (): Promise<number> =>
+  new Promise((resolvePromise, reject) => {
+    const probe = createNetServer();
+
+    probe.once('error', reject);
+    probe.listen({ port: 0, host: '127.0.0.1' }, () => {
+      const address = probe.address();
+
+      probe.close((closeError) => {
+        if (closeError) {
+          reject(closeError);
+
+          return;
+        }
+
+        if (address === null || typeof address === 'string') {
+          reject(new Error('Could not allocate an ephemeral port.'));
+
+          return;
+        }
+
+        resolvePromise(address.port);
+      });
+    });
+  });
+
+/** Resolves the `@react-router/serve` executable entry via its `package.json` `bin` field. */
+const resolveReactRouterServeBin = (root: string): string => {
+  const siteReq = createRequire(join(root, 'noop.js'));
+  const pkgPath = siteReq.resolve('@react-router/serve/package.json');
+  const manifest = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
+    bin?: string | Record<string, string>;
+  };
+  const binRel =
+    typeof manifest.bin === 'string'
+      ? manifest.bin
+      : (manifest.bin?.['react-router-serve'] ?? 'bin.cjs');
+
+  return resolve(dirname(pkgPath), binRel);
+};
+
+/** Checks once whether `127.0.0.1:port` is accepting TCP connections. */
+const canConnect = (port: number): Promise<boolean> =>
+  new Promise((resolvePromise) => {
+    const socket = connect({ host: '127.0.0.1', port });
+
+    socket.once('connect', () => {
+      socket.destroy();
+      resolvePromise(true);
+    });
+    socket.once('error', () => {
+      socket.destroy();
+      resolvePromise(false);
+    });
+  });
+
+/** Waits until the SSR server opens `port`, failing fast if the child exits early. */
+const waitForPort = async (
+  port: number,
+  getExitReason: () => string | undefined
+): Promise<void> => {
+  const deadline = Date.now() + SSR_STARTUP_TIMEOUT_MS;
+
+  while (Date.now() < deadline) {
+    const exitReason = getExitReason();
+
+    if (exitReason !== undefined) {
+      throw new Error(exitReason);
+    }
+
+    if (await canConnect(port)) {
+      return;
+    }
+
+    await new Promise((resolveDelay) => {
+      setTimeout(resolveDelay, SSR_POLL_INTERVAL_MS);
+    });
+  }
+
+  throw new Error(
+    `React Router SSR server did not start listening on port ${port} within ${SSR_STARTUP_TIMEOUT_MS}ms.`
+  );
+};
+
 /**
- * Serves a built directory over HTTP on an ephemeral port, with SPA fallback to
- * `index.html`.
+ * Starts `@react-router/serve` against `<dir>/server/index.js` on an ephemeral
+ * port, forwarding `.env` from `root` when present.
  */
-export const serve = (dir: string): Promise<IStaticServer> => {
+const serveReactRouter = async (dir: string, root: string): Promise<IStaticServer> => {
+  const port = await allocatePort();
+  const serveBin = resolveReactRouterServeBin(root);
+  const serverEntry = resolve(dir, 'server', 'index.js');
+  const envArgs = existsSync(join(root, '.env')) ? ['--env-file=.env'] : [];
+  const child = spawn(process.execPath, [...envArgs, serveBin, serverEntry], {
+    cwd: root,
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      NODE_ENV: 'production',
+      PORT: String(port),
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+
+  let stderr = '';
+  let exitedReason: string | undefined;
+
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+  });
+
+  const exitPromise = new Promise<void>((resolveExit) => {
+    child.once('exit', (code, signal) => {
+      exitedReason = `React Router SSR server exited (${signal ?? code ?? 'unknown'}): ${stderr.trim()}`;
+      resolveExit();
+    });
+    child.once('error', (error) => {
+      exitedReason = `React Router SSR server failed to start: ${error.message}`;
+      resolveExit();
+    });
+  });
+
+  let closed = false;
+  const close = async (): Promise<void> => {
+    if (closed) {
+      return;
+    }
+
+    closed = true;
+
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+    }
+
+    await exitPromise;
+  };
+
+  try {
+    await waitForPort(port, () => exitedReason);
+  } catch (error) {
+    await close();
+    throw error;
+  }
+
+  return { baseUrl: `http://127.0.0.1:${port}`, close };
+};
+
+/** Serves a built static directory over HTTP on an ephemeral port. */
+const serveStatic = (dir: string): Promise<IStaticServer> => {
   const root = resolve(dir);
 
   return new Promise((resolvePromise, reject) => {
@@ -211,4 +369,16 @@ export const serve = (dir: string): Promise<IStaticServer> => {
       resolvePromise({ baseUrl: `http://127.0.0.1:${port}`, close });
     });
   });
+};
+
+/**
+ * Serves a built variant on an ephemeral `127.0.0.1` port — static HTTP with
+ * SSG/SPA fallback for Vite/Docusaurus, or `@react-router/serve` for React Router SSR.
+ */
+export const serve = (dir: string, options: IServeOptions = {}): Promise<IStaticServer> => {
+  if (options.bundler === 'react-router') {
+    return serveReactRouter(dir, options.root ?? process.cwd());
+  }
+
+  return serveStatic(dir);
 };

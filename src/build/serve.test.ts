@@ -214,3 +214,57 @@ describe('serve — lifecycle', () => {
     await expect(server.close()).resolves.toBeUndefined();
   });
 });
+
+describe('serve — react-router SSR', () => {
+  it('spawns @react-router/serve on an ephemeral port and shuts down cleanly', async () => {
+    const appRoot = mkdtempSync(join(tmpdir(), 'profiler-rr-serve-root-'));
+    const buildDir = mkdtempSync(join(tmpdir(), 'profiler-rr-serve-build-'));
+    const servePkgDir = join(appRoot, 'node_modules', '@react-router', 'serve');
+
+    mkdirSync(servePkgDir, { recursive: true });
+    mkdirSync(join(buildDir, 'server'), { recursive: true });
+    writeFileSync(join(appRoot, '.env'), 'TEST_ENV_VAR=from-dotenv\n');
+    writeFileSync(join(buildDir, 'server', 'index.js'), '');
+    writeFileSync(
+      join(servePkgDir, 'package.json'),
+      JSON.stringify({
+        name: '@react-router/serve',
+        bin: { 'react-router-serve': 'cli.mjs' },
+      })
+    );
+    writeFileSync(
+      join(servePkgDir, 'cli.mjs'),
+      [
+        `import { createServer } from 'node:http';`,
+        `const server = createServer((req, res) => {`,
+        `  res.writeHead(200, { 'Content-Type': 'application/json' });`,
+        `  res.end(JSON.stringify({ url: req.url, envVar: process.env.TEST_ENV_VAR, entry: process.argv[2] }));`,
+        `});`,
+        `server.listen(Number(process.env.PORT), process.env.HOST);`,
+        `process.on('SIGTERM', () => server.close(() => process.exit(0)));`,
+      ].join('\n')
+    );
+
+    const ssrServer = await serve(buildDir, { bundler: 'react-router', root: appRoot });
+
+    try {
+      const response = await fetch(`${ssrServer.baseUrl}/hello`);
+      const payload = (await response.json()) as {
+        url: string;
+        envVar: string;
+        entry: string;
+      };
+
+      expect(response.status).toBe(200);
+      expect(payload).toStrictEqual({
+        url: '/hello',
+        envVar: 'from-dotenv',
+        entry: join(buildDir, 'server', 'index.js'),
+      });
+    } finally {
+      await ssrServer.close();
+      rmSync(appRoot, { recursive: true, force: true });
+      rmSync(buildDir, { recursive: true, force: true });
+    }
+  });
+});

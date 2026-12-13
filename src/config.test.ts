@@ -117,9 +117,12 @@ describe('resolveConfig — defaults', () => {
     expect(resolved.bundler).toBe(DEFAULT_BUNDLER);
   });
 
-  it('preserves an explicit docusaurus bundler setting', () => {
-    expect(resolveConfig({ ...minimalConfig, bundler: 'docusaurus' }).bundler).toBe('docusaurus');
-  });
+  it.each(['docusaurus', 'react-router'] as const)(
+    'preserves an explicit %s bundler setting',
+    (bundler) => {
+      expect(resolveConfig({ ...minimalConfig, bundler }).bundler).toBe(bundler);
+    }
+  );
 
   it('passes scenarios through untouched', () => {
     expect(resolveConfig(minimalConfig).scenarios).toBe(minimalConfig.scenarios);

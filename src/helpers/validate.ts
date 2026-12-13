@@ -7,7 +7,7 @@ const ACTIONS = ['goto', 'click', 'fill', 'select', 'wait'] as const;
 const AGGREGATES = ['mean', 'median', 'trimmed'] as const;
 
 /** The only bundlers {@link validateConfig} accepts. */
-const BUNDLERS = ['vite', 'docusaurus'] as const;
+const BUNDLERS = ['vite', 'docusaurus', 'react-router'] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -192,13 +192,13 @@ describe('validateConfig — optional sections', () => {
     expect(pathsOf(validateConfig({ ...validConfig, [field]: '' }))).toStrictEqual([field]);
   });
 
-  it.each(['vite', 'docusaurus'])('accepts bundler "%s"', (bundler) => {
+  it.each(['vite', 'docusaurus', 'react-router'])('accepts bundler "%s"', (bundler) => {
     expect(validateConfig({ ...validConfig, bundler })).toStrictEqual([]);
   });
 
   it('rejects an unknown bundler', () => {
     expect(validateConfig({ ...validConfig, bundler: 'webpack' })).toStrictEqual([
-      { path: 'bundler', message: 'must be one of: vite, docusaurus' },
+      { path: 'bundler', message: 'must be one of: vite, docusaurus, react-router' },
     ]);
   });
 });
