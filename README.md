@@ -1,5 +1,13 @@
 # @ladamczyk/react-compiler-profiler
 
+![NPM Downloads](https://img.shields.io/npm/dm/%40ladamczyk%2Freact-compiler-profiler?logo=npm&style=for-the-badge)
+
+![NPM Version](https://img.shields.io/npm/v/%40ladamczyk%2Freact-compiler-profiler?label=NPM%20version)
+![NPM Unpacked Size](https://img.shields.io/npm/unpacked-size/%40ladamczyk%2Freact-compiler-profiler?label=Size)
+![NPM License](https://img.shields.io/npm/l/%40ladamczyk%2Freact-compiler-profiler?label=License&color=blue)
+
+[![Homepage](https://img.shields.io/github/package-json/homepage/ladamczyk-it/react-compiler-profiler?label=Homepage&color=orange&style=plastic)](https://github.com/ladamczyk-it/react-compiler-profiler#readme)
+
 Empirically measure whether [React Compiler](https://react.dev/learn/react-compiler)
 is actually helping your app — instead of enabling it and hoping.
 
