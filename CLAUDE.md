@@ -11,8 +11,8 @@ it loads into every session. Detail lives in the files it points at.
    product context.
 3. This file — commands and conventions.
 
-`AGENTS.md` is the **consumer-facing** context file (shipped in `files`), for agents
-_using_ the tool. `CLAUDE.md` is for _developing_ it. Don't mix them up.
+`README.md` is the **consumer-facing** documentation for users and agents _using_
+the tool. `CLAUDE.md` is for _developing_ it. Don't mix them up.
 
 ## Commands
 
