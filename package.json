@@ -47,8 +47,7 @@
   },
   "files": [
     "bin",
-    "lib",
-    "AGENTS.md"
+    "lib"
   ],
   "scripts": {
     "build": "rimraf ./bin ./lib && rolldown -c && tsc --emitDeclarationOnly && chmod +x ./bin/cli.js",

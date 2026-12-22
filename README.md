@@ -168,8 +168,10 @@ export default {
 | `root`       | `string`                                   | cwd                                                           | App root directory, if not the cwd.                             |
 | `stats`      | `boolean`                                  | unset (asked once)                                            | Consent for [anonymous usage stats](#anonymous-usage-stats).    |
 
-Each scenario has a `name`, a `route`, and ordered `steps`. There is **no custom
-DSL** — the five step actions each map to one literal Playwright call:
+Each scenario has a `name`, a `route`, ordered `steps`, and an optional
+`delayAfterMs` (settle time after the last step before metrics are captured).
+There is **no custom DSL** — the five step actions each map to one literal
+Playwright call:
 
 | action   | maps to                                                                |
 | -------- | ---------------------------------------------------------------------- |
@@ -223,7 +225,28 @@ Every run writes two files into `outDir` (default `.react-compiler-profiler/`):
 
 - **`report.json`** — the source of truth, for tooling and LLMs. Per scenario: both
   builds' metrics, the delta, and whether it flagged. Plus a `coverage` block naming
-  the components your scenarios exercised and the ones they never rendered.
+  the components your scenarios exercised and the ones they never rendered:
+
+  ```jsonc
+  {
+    "meta": { "runs": 3, "aggregate": "median", "generatedAt": "<ISO-8601>" },
+    "scenarios": [
+      {
+        "name": "dashboard-tick",
+        "compilerOff": { "renderCount": 10, "paintTimeMs": 120, "loadTimeMs": 300 },
+        "compilerOn": { "renderCount": 8, "paintTimeMs": 118, "loadTimeMs": 299 },
+        "delta": { "renderCount": -2, "renderCountPct": -20, "paintTimeMs": -2, "loadTimeMs": -1 },
+        "flagged": true,
+        // failed scenarios instead carry: "error": "<message>", "flagged": false, and no metrics/delta
+      },
+    ],
+    "coverage": { "totalComponents": 4, "measuredComponents": 4, "unmeasuredComponents": [] },
+  }
+  ```
+
+  `delta` is compiler-on minus compiler-off, so negative values are improvements.
+  `coverage.unmeasuredComponents` lists components no scenario rendered — gaps in
+  scenario coverage, not performance findings.
 
 ## Interpreting results — this is a local tool, not a CI gate
 
